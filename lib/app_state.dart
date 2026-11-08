@@ -99,13 +99,21 @@ class MelodyState extends ChangeNotifier {
   List<Track> queue = [];
   List<Track> recent = [];
   List<Track> recommendations = [];
+  List<Track> newReleases = [];
+  List<Track> roamingTracks = [];
+  int _roamingPlaylistCursor = 0;
   List<Track> cloudHistory = [];
   List<Track> searchResults = [];
   String searchKeyword = '';
+  List<String> searchHistory = [];
+  final ValueNotifier<int> tabJumpRequest = ValueNotifier(0);
+  int? requestedTab;
   List<String> hotSearches = [];
   List<MusicPlaylist> playlists = [];
   List<MusicPlaylist> cloudPlaylists = [];
   List<MusicPlaylist> recommendedPlaylists = [];
+  List<MusicPlaylist> topLists = [];
+  final Map<String, List<MusicPlaylist>> _categoryPlaylistsCache = {};
   Set<String> likedTrackIds = {};
   Map<String, int> homeCardShapes = {};
   List<LyricLine> lyrics = [];
@@ -136,6 +144,7 @@ class MelodyState extends ChangeNotifier {
   bool gradientPlayerBackground = false;
   bool singleColorPlayerBackground = false;
   bool efficientRendering = true;
+  bool lyricLazyKaraokeMount = false;
   bool shuffleEnabled = false;
   PlaybackRepeatMode repeatMode = PlaybackRepeatMode.all;
   CoverColorStyle coverColorStyle = CoverColorStyle.analogous;
@@ -210,6 +219,7 @@ class MelodyState extends ChangeNotifier {
     singleColorPlayerBackground =
         _prefs?.getBool('singleColorPlayerBackground') ?? false;
     efficientRendering = _prefs?.getBool('efficientRendering') ?? true;
+    lyricLazyKaraokeMount = _prefs?.getBool('lyricLazyKaraokeMount') ?? false;
     shuffleEnabled = _prefs?.getBool('shuffleEnabled') ?? false;
     final savedRepeatName = _prefs?.getString('repeatModeName');
     final legacyRepeatIndex = _prefs?.getInt('repeatMode');
@@ -328,12 +338,20 @@ class MelodyState extends ChangeNotifier {
     }
     try {
       recommendations = _restoreTracks('recommendations');
+      newReleases = _restoreTracks('newReleases');
       cloudHistory = _restoreTracks('cloudHistory');
       cloudPlaylists = _restorePlaylists('cloudPlaylists');
       recommendedPlaylists = _restorePlaylists('recommendedPlaylists');
+      topLists = _restorePlaylists('topLists');
       hotSearches = ((_decodePreference('hotSearches') ?? []) as List<dynamic>)
           .map((item) => '$item')
           .toList();
+      searchHistory =
+          ((_decodePreference('searchHistory') ?? []) as List<dynamic>)
+              .map((item) => '$item'.trim())
+              .where((item) => item.isNotEmpty)
+              .take(12)
+              .toList();
       likedTrackIds =
           ((_decodePreference('likedTrackIds') ?? []) as List<dynamic>)
               .map((item) => '$item')
@@ -811,7 +829,7 @@ class MelodyState extends ChangeNotifier {
     notifyListeners();
     if (player.audioSource != null) {
       final resumeAt = position;
-      await playTrack(current, from: queue);
+      await playTrack(current, from: queue, startAt: resumeAt);
       await seek(resumeAt);
     }
   }
@@ -1052,6 +1070,7 @@ class MelodyState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _recordSearchHistory(searchKeyword);
     searching = true;
     message = null;
     notifyListeners();
@@ -1076,6 +1095,38 @@ class MelodyState extends ChangeNotifier {
     }
   }
 
+  void _recordSearchHistory(String query) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    searchHistory.removeWhere((item) => item == trimmed);
+    searchHistory.insert(0, trimmed);
+    if (searchHistory.length > 12) {
+      searchHistory = searchHistory.take(12).toList();
+    }
+    unawaited(_prefs?.setString('searchHistory', jsonEncode(searchHistory)));
+  }
+
+  void removeSearchHistory(String query) {
+    searchHistory.remove(query);
+    unawaited(_prefs?.setString('searchHistory', jsonEncode(searchHistory)));
+    notifyListeners();
+  }
+
+  void clearSearchHistory() {
+    searchHistory = [];
+    unawaited(_prefs?.remove('searchHistory'));
+    notifyListeners();
+  }
+
+  /// Navigates to the Explore/Search tab (index 1) and triggers a search for [artistOrKeyword].
+  Future<void> jumpToSearch(String artistOrKeyword) async {
+    final query = artistOrKeyword.trim();
+    if (query.isEmpty) return;
+    requestedTab = 1;
+    tabJumpRequest.value = tabJumpRequest.value + 1;
+    await search(query);
+  }
+
   Future<bool> refreshRecommendations() async {
     var success = false;
     try {
@@ -1084,8 +1135,28 @@ class MelodyState extends ChangeNotifier {
       success = true;
     } catch (_) {}
     try {
+      final fresh = await api.newSongs(limit: 20);
+      final homeTrackIds = recommendations.take(8).map((t) => t.id).toSet();
+      final filtered = fresh
+          .where((t) => !homeTrackIds.contains(t.id))
+          .toList();
+      if (filtered.isNotEmpty) {
+        newReleases = filtered;
+      } else if (recommendations.length > 6) {
+        newReleases = recommendations.skip(6).toList();
+      } else {
+        newReleases = fresh;
+      }
+      success = true;
+    } catch (_) {}
+    try {
       final lists = await api.recommendedPlaylists();
       recommendedPlaylists = lists;
+      success = true;
+    } catch (_) {}
+    try {
+      final tops = await api.topLists(limit: 8);
+      if (tops.isNotEmpty) topLists = tops;
       success = true;
     } catch (_) {}
     try {
@@ -1095,6 +1166,102 @@ class MelodyState extends ChangeNotifier {
     if (!success) message ??= '推荐暂时无法刷新，请稍后重试';
     notifyListeners();
     return success;
+  }
+
+  Future<List<MusicPlaylist>> fetchCategoryPlaylists(
+    String cat, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh &&
+        _categoryPlaylistsCache.containsKey(cat) &&
+        _categoryPlaylistsCache[cat]!.isNotEmpty) {
+      return _categoryPlaylistsCache[cat]!;
+    }
+    try {
+      final list = await api.categoryPlaylists(cat: cat, limit: 30);
+      if (list.isNotEmpty) {
+        _categoryPlaylistsCache[cat] = list;
+        return list;
+      }
+    } catch (_) {}
+    return _categoryPlaylistsCache[cat] ?? const [];
+  }
+
+  /// Builds a fresh, unlistened discovery pool for 「随心漫游」 by combining
+  /// NetEase Personal FM, Similar Songs, and tracks from curated playlists,
+  /// while actively excluding songs the user has already heard or liked.
+  Future<List<Track>> fetchRoamingTracks({bool forceRefresh = false}) async {
+    final heardIds = <String>{
+      ...recent.map((t) => t.id),
+      ...cloudHistory.map((t) => t.id),
+      ...likedTrackIds,
+      if (hasCurrent) current.id,
+    };
+
+    if (!forceRefresh && roamingTracks.length >= 8) {
+      final unheard = roamingTracks
+          .where((t) => !heardIds.contains(t.id))
+          .toList();
+      if (unheard.length >= 6) return unheard;
+    }
+
+    final fresh = <Track>[];
+    final seen = <String>{};
+    void collect(Iterable<Track> items) {
+      for (final t in items) {
+        if (t.id.isNotEmpty && !heardIds.contains(t.id) && seen.add(t.id)) {
+          fresh.add(t);
+        }
+      }
+    }
+
+    final seedPool = <String>[
+      ...recent.take(10).map((t) => t.id),
+      ...likedTrackIds.take(10),
+      ...recommendations.take(5).map((t) => t.id),
+    ]..shuffle();
+
+    try {
+      final fmAndSimi = await api.personalFmAndSimi(
+        seedTrackIds: seedPool.take(2).toList(),
+      );
+      collect(fmAndSimi);
+    } catch (_) {}
+
+    final candidatePlaylists = <MusicPlaylist>[
+      ...recommendedPlaylists,
+      ...topLists,
+    ];
+    if (candidatePlaylists.isNotEmpty) {
+      final pl =
+          candidatePlaylists[(_roamingPlaylistCursor++) %
+              candidatePlaylists.length];
+      if (pl.tracks.isNotEmpty) {
+        collect(pl.tracks.take(25));
+      } else if (pl.id.isNotEmpty && !pl.id.startsWith('local-')) {
+        try {
+          final detail = await api.playlistDetail(pl.id);
+          collect(detail.tracks.take(25));
+        } catch (_) {}
+      }
+    }
+
+    collect(newReleases);
+    collect(recommendations);
+
+    if (fresh.length < 10) {
+      try {
+        final moreNew = await api.newSongs(limit: 25);
+        collect(moreNew);
+      } catch (_) {}
+    }
+
+    fresh.shuffle();
+    if (fresh.isNotEmpty) {
+      roamingTracks = fresh;
+      notifyListeners();
+    }
+    return roamingTracks;
   }
 
   Future<bool> refreshAccount() async {
@@ -1353,6 +1520,8 @@ class MelodyState extends ChangeNotifier {
         singleColorPlayerBackground = value;
       case 'efficientRendering':
         efficientRendering = value;
+      case 'lyricLazyKaraokeMount':
+        lyricLazyKaraokeMount = value;
       case 'showTranslation':
         showTranslation = value;
       case 'lyricBlur':
@@ -1487,8 +1656,16 @@ class MelodyState extends ChangeNotifier {
       jsonEncode(recommendations.map((item) => item.toJson()).toList()),
     );
     await _prefs?.setString(
+      'newReleases',
+      jsonEncode(newReleases.map((item) => item.toJson()).toList()),
+    );
+    await _prefs?.setString(
       'recommendedPlaylists',
       jsonEncode(recommendedPlaylists.map((item) => item.toJson()).toList()),
+    );
+    await _prefs?.setString(
+      'topLists',
+      jsonEncode(topLists.map((item) => item.toJson()).toList()),
     );
     await _prefs?.setString(
       'cloudPlaylists',

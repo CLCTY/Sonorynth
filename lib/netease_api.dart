@@ -211,7 +211,101 @@ class NeteaseApi {
         // Public recommendation below remains available if session expired.
       }
     }
+    try {
+      final data = await local.request('/api/personalized/newsong', {
+        'limit': 20,
+        'areaId': 0,
+      }, mode: NeteaseCryptoMode.weapi);
+      final result = data['result'] as List<dynamic>?;
+      if (result != null && result.isNotEmpty) {
+        final songs = result
+            .map((item) => (item as Map<String, dynamic>)['song'] ?? item)
+            .toList();
+        final tracks = _tracks(songs);
+        if (tracks.isNotEmpty) return tracks;
+      }
+    } catch (_) {}
     return const [];
+  }
+
+  Future<List<Track>> newSongs({int limit = 16}) async {
+    try {
+      final data = await local.request('/api/v1/discovery/new/songs', {
+        'areaId': 0,
+        'limit': limit,
+      }, mode: NeteaseCryptoMode.weapi);
+      final list = data['data'] as List<dynamic>?;
+      if (list != null && list.isNotEmpty) {
+        final tracks = _tracks(list);
+        if (tracks.isNotEmpty) {
+          return limit > 0 ? tracks.take(limit).toList() : tracks;
+        }
+      }
+    } catch (_) {}
+    try {
+      final fallback = await local.request('/api/personalized/newsong', {
+        'limit': limit,
+        'areaId': 0,
+      }, mode: NeteaseCryptoMode.weapi);
+      final result = fallback['result'] as List<dynamic>?;
+      if (result != null && result.isNotEmpty) {
+        final songs = result
+            .map((item) => (item as Map<String, dynamic>)['song'] ?? item)
+            .toList();
+        final tracks = _tracks(songs);
+        if (tracks.isNotEmpty) {
+          return limit > 0 ? tracks.take(limit).toList() : tracks;
+        }
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// Fetches fresh discovery tracks from NetEase Personal FM (`/api/v1/radio/get`)
+  /// and Similar Songs (`/api/v1/discovery/simiSong`) for roaming discovery.
+  Future<List<Track>> personalFmAndSimi({
+    List<String> seedTrackIds = const [],
+  }) async {
+    final results = <Track>[];
+    final seen = <String>{};
+    void addAll(Iterable<Track> items) {
+      for (final t in items) {
+        if (t.id.isNotEmpty && seen.add(t.id)) {
+          results.add(t);
+        }
+      }
+    }
+
+    // 1. Personal FM (returns unlistened songs tailored to user taste)
+    try {
+      final fm = await local.request(
+        '/api/v1/radio/get',
+        const {},
+        mode: NeteaseCryptoMode.weapi,
+      );
+      final data = fm['data'] as List<dynamic>?;
+      if (data != null && data.isNotEmpty) {
+        addAll(_tracks(data));
+      }
+    } catch (_) {}
+
+    // 2. Similar Songs based on up to 2 seed tracks
+    for (final seedId in seedTrackIds.take(2)) {
+      if (seedId.isEmpty || seedId.startsWith('local-')) continue;
+      try {
+        final simi = await local.request('/api/v1/discovery/simiSong', {
+          'songid': seedId,
+          'limit': 20,
+          'offset': 0,
+        }, mode: NeteaseCryptoMode.weapi);
+        final songs = simi['songs'] as List<dynamic>?;
+        if (songs != null && songs.isNotEmpty) {
+          addAll(_tracks(songs));
+        }
+      } catch (_) {}
+    }
+
+    return results;
   }
 
   Future<List<MusicPlaylist>> recommendedPlaylists({int limit = 12}) async {
@@ -232,6 +326,37 @@ class NeteaseApi {
       'n': 1000,
     }, mode: NeteaseCryptoMode.weapi);
     return _playlists(data['result']);
+  }
+
+  Future<List<MusicPlaylist>> categoryPlaylists({
+    String cat = '全部',
+    int limit = 20,
+  }) async {
+    try {
+      final data = await local.request('/api/playlist/list', {
+        'cat': cat,
+        'order': 'hot',
+        'limit': limit,
+        'offset': 0,
+        'total': true,
+      }, mode: NeteaseCryptoMode.weapi);
+      final playlists = _playlists(data['playlists']);
+      if (playlists.isNotEmpty) return playlists;
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<List<MusicPlaylist>> topLists({int limit = 8}) async {
+    try {
+      final data = await local.request(
+        '/api/toplist',
+        const {},
+        mode: NeteaseCryptoMode.api,
+      );
+      final list = _playlists(data['list']);
+      return limit > 0 ? list.take(limit).toList() : list;
+    } catch (_) {}
+    return const [];
   }
 
   Future<NeteaseProfile?> account() async {

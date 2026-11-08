@@ -62,20 +62,19 @@ class MelodyApp extends StatelessWidget {
             : state.dynamicColor
             ? state.coverPalette
             : const [Color(0xff514fa0), Color(0xff76528f), Color(0xffa45062)];
+        // Sonorynth is dark-only: one carefully tuned M3 Expressive canvas.
+        final theme = _theme(
+          _scheme(palette, Brightness.dark, idle: !state.hasCurrent),
+          state,
+        );
         return MaterialApp(
           title: 'Sonorynth',
           debugShowCheckedModeBanner: false,
           themeAnimationDuration: const Duration(milliseconds: 320),
           themeAnimationCurve: Curves.easeOutCubic,
-          themeMode: state.themeMode,
-          theme: _theme(
-            _scheme(palette, Brightness.light, idle: !state.hasCurrent),
-            state,
-          ),
-          darkTheme: _theme(
-            _scheme(palette, Brightness.dark, idle: !state.hasCurrent),
-            state,
-          ),
+          themeMode: ThemeMode.dark,
+          theme: theme,
+          darkTheme: theme,
           builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             value: SystemUiOverlayStyle(
               statusBarColor: Colors.transparent,
@@ -112,15 +111,7 @@ class MelodyApp extends StatelessWidget {
         brightness: brightness,
         dynamicSchemeVariant: DynamicSchemeVariant.neutral,
       );
-      if (brightness == Brightness.dark) return neutral;
-      return neutral.copyWith(
-        surface: const Color(0xfffaf9f7),
-        surfaceContainerLowest: const Color(0xffffffff),
-        surfaceContainerLow: const Color(0xfff6f4f1),
-        surfaceContainer: const Color(0xfff1efec),
-        surfaceContainerHigh: const Color(0xffebe9e6),
-        surfaceContainerHighest: const Color(0xffe5e3e0),
-      );
+      return _deepen(neutral);
     }
     final maximumSaturation = palette
         .map((color) => HSLColor.fromColor(color).saturation)
@@ -140,7 +131,7 @@ class MelodyApp extends StatelessWidget {
     // neutral primary/secondary/tertiary containers. Replacing all three with
     // independently generated primary containers turned every home card dark
     // grey and broke the mini player's foreground contrast.
-    if (monochrome) return primary;
+    if (monochrome) return _deepen(primary);
     final secondary = ColorScheme.fromSeed(
       seedColor: palette[1],
       brightness: brightness,
@@ -151,7 +142,7 @@ class MelodyApp extends StatelessWidget {
       brightness: brightness,
       dynamicSchemeVariant: schemeVariant,
     );
-    return primary.copyWith(
+    return _deepen(primary).copyWith(
       secondary: secondary.primary,
       onSecondary: secondary.onPrimary,
       secondaryContainer: secondary.primaryContainer,
@@ -171,10 +162,32 @@ class MelodyApp extends StatelessWidget {
     );
   }
 
+  /// Pushes the default M3 dark surfaces (tone 6–22) a little deeper and
+  /// tints them with the primary hue, so containers read as layered glass on
+  /// an ink-black stage instead of flat grey slabs.
+  ColorScheme _deepen(ColorScheme s) {
+    Color tone(double lightness, double tint) => Color.lerp(
+      HSLColor.fromAHSL(1, 0, 0, lightness).toColor(),
+      s.primary,
+      tint,
+    )!;
+    return s.copyWith(
+      surface: tone(.035, .035),
+      surfaceDim: tone(.03, .03),
+      surfaceBright: tone(.17, .06),
+      surfaceContainerLowest: tone(.02, .02),
+      surfaceContainerLow: tone(.065, .05),
+      surfaceContainer: tone(.085, .06),
+      surfaceContainerHigh: tone(.115, .07),
+      surfaceContainerHighest: tone(.15, .08),
+      outlineVariant: s.outlineVariant.withValues(alpha: .55),
+    );
+  }
+
   ThemeData _theme(ColorScheme scheme, MelodyState state) {
     final baseText = Typography.material2021(
       platform: TargetPlatform.android,
-    ).black.apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
+    ).white.apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -184,9 +197,7 @@ class MelodyApp extends StatelessWidget {
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        systemOverlayStyle: scheme.brightness == Brightness.dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
       ),
       textTheme: _weightedTextTheme(
         baseText,
@@ -205,9 +216,14 @@ class MelodyApp extends StatelessWidget {
         backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        indicatorColor: scheme.secondaryContainer,
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+        indicatorColor: scheme.primaryContainer,
+        indicatorShape: const StadiumBorder(),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? scheme.onPrimaryContainer
+                : scheme.onSurfaceVariant,
+          ),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
@@ -222,8 +238,81 @@ class MelodyApp extends StatelessWidget {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: scheme.tertiaryContainer,
-        foregroundColor: scheme.onTertiaryContainer,
+        backgroundColor: scheme.primaryContainer,
+        foregroundColor: scheme.onPrimaryContainer,
+        elevation: 0,
+        highlightElevation: 0,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: const StadiumBorder(),
+          textStyle: TextStyle(fontWeight: state.emphasisWeight),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: const StadiumBorder(),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(shape: const StadiumBorder()),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: scheme.surfaceContainerHigh,
+        selectedColor: scheme.primaryContainer,
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        labelStyle: TextStyle(color: scheme.onSurface),
+        secondaryLabelStyle: TextStyle(color: scheme.onPrimaryContainer),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: scheme.onSurfaceVariant,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: .4),
+        shape: const RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(32),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+      searchBarTheme: SearchBarThemeData(
+        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+      ),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant.withValues(alpha: .4),
+        space: 1,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: scheme.primary,

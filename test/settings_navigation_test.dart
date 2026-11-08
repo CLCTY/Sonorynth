@@ -15,6 +15,8 @@ class SettingsTestState extends ChangeNotifier implements MelodyState {
   bool get efficientRendering => efficient;
   bool efficient = true;
   @override
+  bool get lyricLazyKaraokeMount => false;
+  @override
   AudioQuality quality = AudioQuality.hires;
   @override
   bool get karaokeLyrics => true;
@@ -76,14 +78,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('高效渲染'), findsOneWidget);
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile).first).value,
         isTrue,
       );
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(SwitchListTile).first);
       await tester.pumpAndSettle();
       expect(state.efficient, isFalse);
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile).first).value,
         isFalse,
       );
       await tester.pageBack();
