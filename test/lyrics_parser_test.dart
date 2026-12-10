@@ -137,6 +137,26 @@ void main() {
     expect(lines.single.backgroundWords.single.start.inMilliseconds, 2200);
   });
 
+  test('strips outer parentheses from chorus/background x-bg lyrics', () {
+    final lines = LyricsParser.parseTtml(
+      '<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body>'
+      '<p begin="1" end="3"><span begin="1" end="3">主唱</span>'
+      '<span ttm:role="x-bg" begin="2" end="6">'
+      '<span begin="2" end="2.2">（</span>'
+      '<span begin="2.2" end="4">(合：一起唱</span>'
+      '<span begin="4" end="6">吧)）</span>'
+      '<span ttm:role="x-translation">（合唱翻译）</span>'
+      '</span></p></body></tt>',
+    );
+    expect(lines.single.backgroundText, '合：一起唱吧');
+    expect(lines.single.backgroundWords.map((w) => w.text).toList(), [
+      '合：一起唱',
+      '吧',
+    ]);
+    expect(lines.single.backgroundTranslation, '合唱翻译');
+    expect(lines.single.end, const Duration(seconds: 6));
+  });
+
   test('links Apple Music style AMLL translations by line key', () {
     final lines = LyricsParser.parseTtml(
       '<tt xmlns:itunes="http://music.apple.com/lyric-ttml-internal">'
@@ -175,5 +195,20 @@ void main() {
     expect(LyricsParser.containsInstrumentalPlaceholder(parsed), isTrue);
     final lines = LyricsParser.withoutCredits(parsed);
     expect(lines, isEmpty);
+  });
+
+  test('matches QQ no-lyrics instrumental placeholder without removing normal lyrics', () {
+    final placeholders = LyricsParser.parse(
+      '[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏\n'
+      '[00:01.00]纯音乐，请您欣赏\n'
+      '[00:02.00]该歌曲为没有填词的纯音乐，请欣赏\n'
+      '[00:03.00]Instrumental track',
+    );
+    expect(LyricsParser.containsInstrumentalPlaceholder(placeholders), isTrue);
+    expect(LyricsParser.withoutCredits(placeholders), isEmpty);
+
+    final normal = LyricsParser.parse('[00:01.00]我爱听纯音乐');
+    expect(LyricsParser.containsInstrumentalPlaceholder(normal), isFalse);
+    expect(LyricsParser.withoutCredits(normal).map((l) => l.text), ['我爱听纯音乐']);
   });
 }

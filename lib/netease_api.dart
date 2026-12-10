@@ -70,12 +70,24 @@ class LyricsPayload {
     this.yrc = '',
     this.ttml = '',
     this.qrc = '',
+    this.yrcTranslation = '',
+    this.romaji = '',
+    this.yrcRomaji = '',
+    this.sourceOrder = const [],
+    this.preferWordSynced = true,
+    this.manual = false,
   });
   final String lrc;
   final String translation;
   final String yrc;
   final String ttml;
   final String qrc;
+  final String yrcTranslation;
+  final String romaji;
+  final String yrcRomaji;
+  final List<String> sourceOrder;
+  final bool preferWordSynced;
+  final bool manual;
 
   bool get isWordSynced =>
       ttml.trim().isNotEmpty || yrc.trim().isNotEmpty || qrc.trim().isNotEmpty;
@@ -85,12 +97,36 @@ class LyricsPayload {
       yrc.trim().isNotEmpty ||
       qrc.trim().isNotEmpty;
 
+  LyricsPayload withSelectionMetadata({
+    List<String>? sourceOrder,
+    bool? preferWordSynced,
+    bool? manual,
+  }) => LyricsPayload(
+    lrc: lrc,
+    translation: translation,
+    yrc: yrc,
+    ttml: ttml,
+    qrc: qrc,
+    yrcTranslation: yrcTranslation,
+    romaji: romaji,
+    yrcRomaji: yrcRomaji,
+    sourceOrder: sourceOrder ?? this.sourceOrder,
+    preferWordSynced: preferWordSynced ?? this.preferWordSynced,
+    manual: manual ?? this.manual,
+  );
+
   Map<String, dynamic> toJson() => {
     'lrc': lrc,
     'translation': translation,
     'yrc': yrc,
     'ttml': ttml,
     'qrc': qrc,
+    if (yrcTranslation.isNotEmpty) 'yrcTranslation': yrcTranslation,
+    if (romaji.isNotEmpty) 'romaji': romaji,
+    if (yrcRomaji.isNotEmpty) 'yrcRomaji': yrcRomaji,
+    if (sourceOrder.isNotEmpty) 'sourceOrder': sourceOrder,
+    if (!preferWordSynced) 'preferWordSynced': preferWordSynced,
+    if (manual) 'manual': manual,
   };
 
   factory LyricsPayload.fromJson(Map<String, dynamic> json) => LyricsPayload(
@@ -99,6 +135,14 @@ class LyricsPayload {
     yrc: '${json['yrc'] ?? ''}',
     ttml: '${json['ttml'] ?? ''}',
     qrc: '${json['qrc'] ?? ''}',
+    yrcTranslation: '${json['yrcTranslation'] ?? ''}',
+    romaji: '${json['romaji'] ?? ''}',
+    yrcRomaji: '${json['yrcRomaji'] ?? ''}',
+    sourceOrder: (json['sourceOrder'] as List<dynamic>? ?? const [])
+        .map((item) => '$item')
+        .toList(),
+    preferWordSynced: json['preferWordSynced'] as bool? ?? true,
+    manual: json['manual'] as bool? ?? false,
   );
 }
 
@@ -112,6 +156,67 @@ enum LyricSource {
   final String label;
 }
 
+({bool usable, bool wordSynced}) _analyzeLyricsPayload(LyricsPayload payload) {
+  var usable = false;
+  var wordSynced = false;
+
+  void inspect(List<LyricLine> parsed) {
+    if (parsed.isEmpty) return;
+    final hasWords = parsed.any(
+      (line) =>
+          line.words.any((word) => word.end > word.start) ||
+          line.backgroundWords.any((word) => word.end > word.start),
+    );
+    final isInstrumental = LyricsParser.containsInstrumentalPlaceholder(parsed);
+    final cleaned = LyricsParser.withoutCredits(parsed);
+    if (cleaned.isNotEmpty) {
+      usable = true;
+      if (hasWords) wordSynced = true;
+    } else if (isInstrumental) {
+      usable = true;
+    }
+  }
+
+  try {
+    if (payload.ttml.trim().isNotEmpty) {
+      inspect(LyricsParser.parseTtml(payload.ttml));
+    }
+  } catch (_) {}
+  try {
+    if (payload.qrc.trim().isNotEmpty) {
+      inspect(LyricsParser.parseQrc(payload.qrc, translation: payload.translation));
+    }
+  } catch (_) {}
+  try {
+    if (payload.yrc.trim().isNotEmpty) {
+      inspect(
+        LyricsParser.parseYrc(
+          payload.yrc,
+          translation: payload.yrcTranslation.isNotEmpty
+              ? payload.yrcTranslation
+              : payload.translation,
+          romaji: payload.yrcRomaji.isNotEmpty
+              ? payload.yrcRomaji
+              : payload.romaji,
+        ),
+      );
+    }
+  } catch (_) {}
+  try {
+    if (payload.lrc.trim().isNotEmpty) {
+      inspect(
+        LyricsParser.parse(
+          payload.lrc,
+          translation: payload.translation,
+          romaji: payload.romaji,
+        ),
+      );
+    }
+  } catch (_) {}
+
+  return (usable: usable, wordSynced: wordSynced);
+}
+
 class LyricChoice {
   const LyricChoice({
     required this.track,
@@ -123,33 +228,7 @@ class LyricChoice {
   final LyricsPayload payload;
   final String source;
   final LyricSource sourceType;
-  bool get isWordSynced {
-    try {
-      if (payload.ttml.trim().isNotEmpty) {
-        final parsed = LyricsParser.parseTtml(payload.ttml);
-        if (parsed.any(
-          (line) => line.words.isNotEmpty || line.backgroundWords.isNotEmpty,
-        )) {
-          return true;
-        }
-      }
-      if (payload.qrc.trim().isNotEmpty &&
-          LyricsParser.parseQrc(
-            payload.qrc,
-          ).any((line) => line.words.isNotEmpty)) {
-        return true;
-      }
-      if (payload.yrc.trim().isNotEmpty &&
-          LyricsParser.parseYrc(
-            payload.yrc,
-          ).any((line) => line.words.isNotEmpty)) {
-        return true;
-      }
-    } catch (_) {
-      // A malformed document must not be advertised as word-synchronised.
-    }
-    return false;
-  }
+  bool get isWordSynced => _analyzeLyricsPayload(payload).wordSynced;
 }
 
 class NeteaseProfile {
@@ -166,9 +245,16 @@ class NeteaseProfile {
 /// In-app NetEase client. Requests are encrypted and sent from the Android
 /// process directly; no separately deployed API server is required.
 class NeteaseApi {
-  NeteaseApi({NeteaseLocalApi? local}) : local = local ?? NeteaseLocalApi();
+  NeteaseApi({
+    NeteaseLocalApi? local,
+    QqMusicLyrics? qqLyrics,
+    Future<String> Function(String id)? amllFetcher,
+  }) : local = local ?? NeteaseLocalApi(),
+       _qqLyrics = qqLyrics ?? QqMusicLyrics(),
+       _amllFetcher = amllFetcher;
   final NeteaseLocalApi local;
-  final QqMusicLyrics _qqLyrics = QqMusicLyrics();
+  final QqMusicLyrics _qqLyrics;
+  final Future<String> Function(String id)? _amllFetcher;
 
   bool get hasAuthenticatedSession => local.session.isAuthenticated;
 
@@ -211,20 +297,18 @@ class NeteaseApi {
         // Public recommendation below remains available if session expired.
       }
     }
-    try {
-      final data = await local.request('/api/personalized/newsong', {
-        'limit': 20,
-        'areaId': 0,
-      }, mode: NeteaseCryptoMode.weapi);
-      final result = data['result'] as List<dynamic>?;
-      if (result != null && result.isNotEmpty) {
-        final songs = result
-            .map((item) => (item as Map<String, dynamic>)['song'] ?? item)
-            .toList();
-        final tracks = _tracks(songs);
-        if (tracks.isNotEmpty) return tracks;
-      }
-    } catch (_) {}
+    final data = await local.request('/api/personalized/newsong', {
+      'limit': 20,
+      'areaId': 0,
+    }, mode: NeteaseCryptoMode.weapi);
+    final result = data['result'] as List<dynamic>?;
+    if (result != null && result.isNotEmpty) {
+      final songs = result
+          .map((item) => (item as Map<String, dynamic>)['song'] ?? item)
+          .toList();
+      final tracks = _tracks(songs);
+      if (tracks.isNotEmpty) return tracks;
+    }
     return const [];
   }
 
@@ -242,22 +326,20 @@ class NeteaseApi {
         }
       }
     } catch (_) {}
-    try {
-      final fallback = await local.request('/api/personalized/newsong', {
-        'limit': limit,
-        'areaId': 0,
-      }, mode: NeteaseCryptoMode.weapi);
-      final result = fallback['result'] as List<dynamic>?;
-      if (result != null && result.isNotEmpty) {
-        final songs = result
-            .map((item) => (item as Map<String, dynamic>)['song'] ?? item)
-            .toList();
-        final tracks = _tracks(songs);
-        if (tracks.isNotEmpty) {
-          return limit > 0 ? tracks.take(limit).toList() : tracks;
-        }
+    final fallback = await local.request('/api/personalized/newsong', {
+      'limit': limit,
+      'areaId': 0,
+    }, mode: NeteaseCryptoMode.weapi);
+    final result = fallback['result'] as List<dynamic>?;
+    if (result != null && result.isNotEmpty) {
+      final songs = result
+          .map((item) => (item as Map<String, dynamic>)['song'] ?? item)
+          .toList();
+      final tracks = _tracks(songs);
+      if (tracks.isNotEmpty) {
+        return limit > 0 ? tracks.take(limit).toList() : tracks;
       }
-    } catch (_) {}
+    }
     return const [];
   }
 
@@ -347,16 +429,13 @@ class NeteaseApi {
   }
 
   Future<List<MusicPlaylist>> topLists({int limit = 8}) async {
-    try {
-      final data = await local.request(
-        '/api/toplist',
-        const {},
-        mode: NeteaseCryptoMode.api,
-      );
-      final list = _playlists(data['list']);
-      return limit > 0 ? list.take(limit).toList() : list;
-    } catch (_) {}
-    return const [];
+    final data = await local.request(
+      '/api/toplist',
+      const {},
+      mode: NeteaseCryptoMode.api,
+    );
+    final list = _playlists(data['list']);
+    return limit > 0 ? list.take(limit).toList() : list;
   }
 
   Future<NeteaseProfile?> account() async {
@@ -470,28 +549,124 @@ class NeteaseApi {
     String id, {
     Track? track,
     bool includeQqFallback = true,
+    List<LyricSource> sourceOrder = LyricSource.values,
+    bool preferWordSynced = true,
   }) async {
-    if (!RegExp(r'^\d+$').hasMatch(id) && track != null) {
-      try {
-        final matches = await search(
-          '${track.title} ${track.artist}'.trim(),
-          limit: 5,
-        );
-        if (matches.isNotEmpty) {
-          return lyrics(
-            matches.first.id,
-            track: track,
-            includeQqFallback: includeQqFallback,
+    final normalizedOrder = <LyricSource>[
+      for (final source in sourceOrder) source,
+      for (final source in LyricSource.values)
+        if (!sourceOrder.contains(source)) source,
+    ].where((source) => includeQqFallback || source != LyricSource.qq).toList();
+    final orderIds = normalizedOrder.map((source) => source.id).toList();
+
+    Future<String?>? resolvedIdFuture;
+    String normalizeText(String text) => text
+        .toLowerCase()
+        .replaceAll(RegExp(r'[(（][^)）]*[)）]'), '')
+        .replaceAll(RegExp(r'[\s\p{P}\p{S}]+', unicode: true), '');
+
+    Future<String?> resolveNeteaseId() {
+      if (RegExp(r'^\d+$').hasMatch(id)) return Future.value(id);
+      if (track == null) return Future.value(null);
+      return resolvedIdFuture ??= () async {
+        try {
+          final matches = await search(
+            '${track.title} ${track.artist}'.trim(),
+            limit: 8,
           );
+          if (matches.isEmpty) return null;
+          final targetTitle = normalizeText(track.title);
+          final targetArtist = normalizeText(track.artist);
+          final targetSeconds = track.duration.inSeconds;
+          Track? best;
+          var bestScore = -1;
+          for (final candidate in matches) {
+            final candTitle = normalizeText(candidate.title);
+            final candArtist = normalizeText(candidate.artist);
+            final titleMatch =
+                targetTitle.isNotEmpty &&
+                (candTitle == targetTitle ||
+                    candTitle.contains(targetTitle) ||
+                    targetTitle.contains(candTitle));
+            if (!titleMatch && matches.length > 1) continue;
+            final artistMatch =
+                targetArtist.isEmpty ||
+                candArtist == targetArtist ||
+                candArtist.contains(targetArtist) ||
+                targetArtist.contains(candArtist);
+            final candSeconds = candidate.duration.inSeconds;
+            final delta = (targetSeconds - candSeconds).abs();
+            if (targetSeconds > 0 && candSeconds > 0 && delta > 25 && matches.length > 1) {
+              continue;
+            }
+            final score =
+                (candTitle == targetTitle ? 100 : (titleMatch ? 40 : 0)) +
+                (candArtist == targetArtist ? 80 : (artistMatch ? 30 : 0)) +
+                (targetSeconds > 0 && candSeconds > 0
+                    ? max<int>(0, 25 - delta)
+                    : 0);
+            if (score > bestScore) {
+              bestScore = score;
+              best = candidate;
+            }
+          }
+          return (best ?? matches.first).id;
+        } catch (_) {
+          // A third-party catalog item can still match QQ by title and artist.
         }
-      } catch (_) {
-        // A third-party catalog item can still match QQ by title and artist.
-      }
-      return includeQqFallback
-          ? await _bestQqLyrics(track) ?? const LyricsPayload()
-          : const LyricsPayload();
+        return null;
+      }();
     }
-    final amll = _amllLyrics(id);
+
+    Future<LyricsPayload?> fetchForSource(LyricSource source) async {
+      switch (source) {
+        case LyricSource.amll:
+          final songId = await resolveNeteaseId();
+          if (songId == null || songId.isEmpty) return null;
+          final ttml = await _amllLyrics(songId);
+          if (ttml.isEmpty) return null;
+          return LyricsPayload(
+            ttml: ttml,
+            sourceOrder: orderIds,
+            preferWordSynced: preferWordSynced,
+          );
+        case LyricSource.netease:
+          final songId = await resolveNeteaseId();
+          if (songId == null || songId.isEmpty) return null;
+          final payload = await _neteaseLyrics(songId);
+          return payload.withSelectionMetadata(
+            sourceOrder: orderIds,
+            preferWordSynced: preferWordSynced,
+          );
+        case LyricSource.qq:
+          if (track == null) return null;
+          final qq = await _bestQqLyrics(track);
+          return qq?.withSelectionMetadata(
+            sourceOrder: orderIds,
+            preferWordSynced: preferWordSynced,
+          );
+      }
+    }
+
+    LyricsPayload? fallback;
+    for (final source in normalizedOrder) {
+      final candidate = await fetchForSource(source);
+      if (candidate == null || !candidate.hasLyrics) continue;
+      final inspection = _analyzeLyricsPayload(candidate);
+      if (!inspection.usable) continue;
+      fallback ??= candidate;
+      if (!preferWordSynced || inspection.wordSynced) {
+        return candidate;
+      }
+    }
+    return fallback ??
+        LyricsPayload(
+          sourceOrder: orderIds,
+          preferWordSynced: preferWordSynced,
+        );
+  }
+
+  Future<LyricsPayload> _neteaseLyrics(String id) async {
     Map<String, dynamic> data = const {};
     try {
       data = await local.request('/api/song/lyric/v1', {
@@ -510,16 +685,14 @@ class NeteaseApi {
     }
     String value(String key) =>
         ((data[key] as Map<String, dynamic>?)?['lyric'] ?? '').toString();
-    final payload = LyricsPayload(
+    return LyricsPayload(
       lrc: value('lrc'),
       translation: value('tlyric'),
       yrc: value('yrc'),
-      ttml: await amll,
+      yrcTranslation: value('ytlrc'),
+      romaji: value('romalrc'),
+      yrcRomaji: value('yromalrc'),
     );
-    if (payload.hasLyrics || track == null || !includeQqFallback) {
-      return payload;
-    }
-    return await _bestQqLyrics(track) ?? payload;
   }
 
   Future<LyricsPayload?> _bestQqLyrics(Track track) async {
@@ -540,6 +713,7 @@ class NeteaseApi {
   }
 
   Future<String> _amllLyrics(String id) async {
+    if (_amllFetcher != null) return _amllFetcher(id);
     final encoded = Uri.encodeComponent(id);
     final urls = <String>[
       'https://amll-ttml-db.gbclstudio.cn/ncm-lyrics/$encoded.ttml',
@@ -583,26 +757,31 @@ class NeteaseApi {
     final choicesFuture = Future.wait(
       tracks.map((track) async {
         try {
-          final payload = await lyrics(
-            track.id,
-            track: track,
-            includeQqFallback: false,
-          );
+          if (!RegExp(r'^\d+$').hasMatch(track.id)) {
+            return <LyricChoice>[];
+          }
+          final ttmlFuture = _amllLyrics(track.id);
+          final neteaseFuture = _neteaseLyrics(track.id);
+          final ttml = await ttmlFuture;
+          final netease = await neteaseFuture;
           return [
-            if (payload.ttml.isNotEmpty)
+            if (ttml.isNotEmpty)
               LyricChoice(
                 track: track,
-                payload: LyricsPayload(ttml: payload.ttml),
+                payload: LyricsPayload(ttml: ttml),
                 source: LyricSource.amll.label,
                 sourceType: LyricSource.amll,
               ),
-            if (payload.lrc.isNotEmpty || payload.yrc.isNotEmpty)
+            if (netease.lrc.isNotEmpty || netease.yrc.isNotEmpty)
               LyricChoice(
                 track: track,
                 payload: LyricsPayload(
-                  lrc: payload.lrc,
-                  yrc: payload.yrc,
-                  translation: payload.translation,
+                  lrc: netease.lrc,
+                  yrc: netease.yrc,
+                  translation: netease.translation,
+                  yrcTranslation: netease.yrcTranslation,
+                  romaji: netease.romaji,
+                  yrcRomaji: netease.yrcRomaji,
                 ),
                 source: LyricSource.netease.label,
                 sourceType: LyricSource.netease,

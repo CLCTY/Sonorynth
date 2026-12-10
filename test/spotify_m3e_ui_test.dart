@@ -262,7 +262,9 @@ void main() {
 
     expect(find.text('我喜欢的音乐'), findsOneWidget);
     expect(find.text('最近播放'), findsOneWidget);
-    expect(find.text('随心漫游'), findsWidgets);
+    expect(find.text('我的私人歌单'), findsOneWidget);
+    expect(find.text('云端精选收藏'), findsNothing);
+    expect(find.text('随心漫游'), findsOneWidget);
     expect(find.text('为你推荐歌单'), findsOneWidget);
     expect(find.text('官方榜单'), findsNothing);
 

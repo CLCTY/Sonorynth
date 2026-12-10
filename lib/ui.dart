@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1268,25 +1267,25 @@ class _HomeHeroStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tagLabel = isFreshDiscovery
-        ? '今日焦点推荐 · FRESH PICK'
-        : (state.recent.isNotEmpty ? '接着听 · CONTINUE' : '今日焦点');
+        ? '今日推荐'
+        : (state.recent.isNotEmpty ? '继续收听' : '今日焦点');
     final playList = playlist.isNotEmpty ? playlist : [leadTrack];
     final tint = Color(leadTrack.seedColor);
 
     return MotionEntrance(
       order: 0,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
         child: Material(
           color: Color.alphaBlend(
-            scheme.primaryContainer.withValues(alpha: .42),
+            scheme.primaryContainer.withValues(alpha: .16),
             scheme.surfaceContainerLow,
           ),
           shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(28),
             side: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: .28),
-              width: 0.6,
+              color: scheme.outlineVariant.withValues(alpha: .32),
+              width: 0.7,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1297,7 +1296,7 @@ class _HomeHeroStage extends StatelessWidget {
                 if (leadTrack.coverUrl.isNotEmpty)
                   Positioned.fill(
                     child: Opacity(
-                      opacity: .22,
+                      opacity: .14,
                       child: ImageFiltered(
                         imageFilter: ui.ImageFilter.blur(
                           sigmaX: 44,
@@ -1314,8 +1313,8 @@ class _HomeHeroStage extends StatelessWidget {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          tint.withValues(alpha: .16),
-                          scheme.surfaceContainerLow.withValues(alpha: .82),
+                          tint.withValues(alpha: .08),
+                          scheme.surfaceContainerLow.withValues(alpha: .90),
                         ],
                       ),
                     ),
@@ -1329,19 +1328,19 @@ class _HomeHeroStage extends StatelessWidget {
                       Container(
                         decoration: ShapeDecoration(
                           shape: RoundedSuperellipseBorder(
-                            borderRadius: BorderRadius.circular(24),
+                            borderRadius: BorderRadius.circular(20),
                           ),
                           shadows: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: .28),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
+                              color: Colors.black.withValues(alpha: .22),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
                             ),
                           ],
                         ),
                         child: ClipRSuperellipse(
-                          borderRadius: BorderRadius.circular(24),
-                          child: Cover(track: leadTrack, size: 132, radius: 0),
+                          borderRadius: BorderRadius.circular(20),
+                          child: Cover(track: leadTrack, size: 116, radius: 0),
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -1350,35 +1349,25 @@ class _HomeHeroStage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: .16),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                tagLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: scheme.primary,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.6,
-                                    ),
-                              ),
+                            Text(
+                              tagLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.4,
+                                  ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 6),
                             Text(
                               leadTrack.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.titleLarge
                                   ?.copyWith(
-                                    height: 1.15,
+                                    height: 1.18,
                                     fontWeight: FontWeight.w800,
                                   ),
                             ),
@@ -1396,45 +1385,30 @@ class _HomeHeroStage extends StatelessWidget {
                                   ?.copyWith(color: scheme.onSurfaceVariant),
                             ),
                             const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 8,
-                                    ),
-                                    minimumSize: const Size(0, 38),
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  onPressed: () => state.playTrack(
-                                    leadTrack,
-                                    from: playList,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.play_arrow_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    isFreshDiscovery
-                                        ? '立即试听'
-                                        : (state.recent.isNotEmpty
-                                              ? '继续'
-                                              : '播放'),
-                                  ),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
                                 ),
-                                const SizedBox(width: 8),
-                                IconButton.filledTonal(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: '随机播放',
-                                  onPressed: () =>
-                                      _playAll(state, playList, shuffle: true),
-                                  icon: const Icon(
-                                    Icons.shuffle_rounded,
-                                    size: 18,
-                                  ),
-                                ),
-                              ],
+                                minimumSize: const Size(0, 36),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () => state.playTrack(
+                                leadTrack,
+                                from: playList,
+                              ),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                isFreshDiscovery
+                                    ? '立即试听'
+                                    : (state.recent.isNotEmpty
+                                          ? '继续'
+                                          : '播放'),
+                              ),
                             ),
                           ],
                         ),
@@ -2691,15 +2665,15 @@ void _openSurpriseRecommendation(
   );
 }
 
-class _QuickGridItem extends StatelessWidget {
-  const _QuickGridItem({
+class _HomeQuickChip extends StatelessWidget {
+  const _HomeQuickChip({
     required this.title,
-    required this.iconWidget,
+    required this.leading,
     required this.onTap,
   });
 
   final String title;
-  final Widget iconWidget;
+  final Widget leading;
   final VoidCallback onTap;
 
   @override
@@ -2709,33 +2683,36 @@ class _QuickGridItem extends StatelessWidget {
 
     return MotionPress(
       child: Material(
-        color: scheme.surfaceContainer,
+        color: scheme.surfaceContainerLow,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(99),
+          side: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: .32),
+            width: 0.6,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Row(
-            children: [
-              SizedBox(width: 56, height: 56, child: iconWidget),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: state.emphasisWeight,
-                      height: 1.2,
-                      color: scheme.onSurface,
-                    ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 13, 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                leading,
+                const SizedBox(width: 7),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: state.emphasisWeight,
+                    color: scheme.onSurface,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -2743,35 +2720,50 @@ class _QuickGridItem extends StatelessWidget {
   }
 }
 
-class _SpotifyQuickGrid extends StatelessWidget {
-  const _SpotifyQuickGrid({required this.state});
+class _HomeQuickStrip extends StatelessWidget {
+  const _HomeQuickStrip({required this.state});
   final MelodyState state;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final primaryLikedPlaylistId = state.cloudPlaylists.isNotEmpty
+        ? state.cloudPlaylists.first.id
+        : null;
 
-    final items = <Widget>[
-      _QuickGridItem(
+    final chips = <Widget>[
+      _HomeQuickChip(
         title: '我喜欢的音乐',
-        iconWidget: _TonalGlyph(
-          icon: Icons.favorite_rounded,
-          background: scheme.primaryContainer,
-          foreground: scheme.onPrimaryContainer,
-          size: 56,
+        leading: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: .16),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.favorite_rounded,
+            size: 14,
+            color: scheme.primary,
+          ),
         ),
         onTap: () => _openLiked(context, state),
       ),
-      _QuickGridItem(
+      _HomeQuickChip(
         title: '最近播放',
-        iconWidget: state.recent.isNotEmpty
-            ? Cover(track: state.recent.first, size: 56, radius: 0)
-            : _TonalGlyph(
-                icon: Icons.history_rounded,
-                background: scheme.secondaryContainer,
-                foreground: scheme.onSecondaryContainer,
-                size: 56,
-              ),
+        leading: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: scheme.secondary.withValues(alpha: .16),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.history_rounded,
+            size: 14,
+            color: scheme.secondary,
+          ),
+        ),
         onTap: () => _openTrackCollection(
           context,
           title: '最近播放',
@@ -2779,116 +2771,67 @@ class _SpotifyQuickGrid extends StatelessWidget {
           emptyMessage: '还没有播放历史',
         ),
       ),
-      Builder(
-        builder: (cardCtx) {
-          return _QuickGridItem(
-            title: '随心漫游',
-            iconWidget: _TonalGlyph(
-              icon: Icons.radar_rounded,
-              background: scheme.tertiaryContainer,
-              foreground: scheme.onTertiaryContainer,
-              size: 56,
-            ),
-            onTap: () {
-              Offset? origin;
-              try {
-                final box = cardCtx.findRenderObject() as RenderBox?;
-                if (box != null && box.hasSize) {
-                  origin = box.localToGlobal(box.size.center(Offset.zero));
-                }
-              } catch (_) {}
-              _openSurpriseRecommendation(context, state, origin: origin);
-            },
-          );
-        },
-      ),
     ];
 
-    final additionalPlaylists = <MusicPlaylist>[
-      ...state.cloudPlaylists,
-      ...state.recommendedPlaylists,
-      ...state.topLists,
+    final candidates = <MusicPlaylist>[
       ...state.playlists,
+      ...state.cloudPlaylists.where((pl) => pl.id != primaryLikedPlaylistId),
+      ...state.recommendedPlaylists,
     ];
-
     final seenIds = <String>{};
-    for (final pl in additionalPlaylists) {
-      if (items.length >= 6) break;
-      if (seenIds.add(pl.id)) {
-        items.add(
-          _QuickGridItem(
-            title: pl.name,
-            iconWidget: Cover(
-              track: Track(
-                id: '',
-                title: pl.name,
-                artist: '',
-                album: '',
-                coverUrl: pl.coverUrl,
-                duration: Duration.zero,
-              ),
-              size: 56,
-              radius: 0,
-            ),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => PlaylistScreen(playlist: pl)),
-            ),
+    var addedPlaylists = 0;
+    for (final pl in candidates) {
+      if (addedPlaylists >= 4) break;
+      if (!seenIds.add(pl.id)) continue;
+      addedPlaylists++;
+      chips.add(
+        _HomeQuickChip(
+          title: pl.name,
+          leading: pl.coverUrl.isNotEmpty
+              ? ClipRSuperellipse(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Cover(
+                    track: Track(
+                      id: '',
+                      title: pl.name,
+                      artist: '',
+                      album: '',
+                      coverUrl: pl.coverUrl,
+                      duration: Duration.zero,
+                    ),
+                    size: 24,
+                    radius: 0,
+                  ),
+                )
+              : Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(
+                    Icons.queue_music_rounded,
+                    size: 14,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => PlaylistScreen(playlist: pl)),
           ),
-        );
-      }
-    }
-
-    final fallbackTracks = <Track>[
-      ...state.recommendations,
-      ...state.newReleases,
-      ...state.recent.skip(1),
-    ];
-    final seenTrackIds = <String>{};
-    for (final track in fallbackTracks) {
-      if (items.length >= 6) break;
-      if (seenTrackIds.add(track.id)) {
-        items.add(
-          _QuickGridItem(
-            title: track.title,
-            iconWidget: Cover(track: track, size: 56, radius: 0),
-            onTap: () => state.playTrack(track, from: fallbackTracks),
-          ),
-        );
-      }
-    }
-
-    while (items.length < 6) {
-      items.add(
-        _QuickGridItem(
-          title: '精选歌单',
-          iconWidget: Container(
-            width: 56,
-            height: 56,
-            color: scheme.surfaceContainerHighest,
-            child: Icon(Icons.queue_music_rounded, color: scheme.primary),
-          ),
-          onTap: () {},
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 600 ? 3 : 2;
-          final itemWidth =
-              (constraints.maxWidth - 8 * (columns - 1)) / columns;
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in items)
-                SizedBox(width: itemWidth, height: 56, child: item),
-            ],
-          );
-        },
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: chips.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, index) => chips[index],
       ),
     );
   }
@@ -2905,10 +2848,10 @@ class _SpotifyPlaylistCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return SizedBox(
-      width: 140,
+      width: 148,
       child: MotionPress(
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(
@@ -2920,8 +2863,8 @@ class _SpotifyPlaylistCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 140,
-                height: 140,
+                width: 148,
+                height: 148,
                 child: Cover(
                   track: Track(
                     id: '',
@@ -2931,8 +2874,8 @@ class _SpotifyPlaylistCard extends StatelessWidget {
                     coverUrl: playlist.coverUrl,
                     duration: Duration.zero,
                   ),
-                  size: 140,
-                  radius: 16,
+                  size: 148,
+                  radius: 18,
                 ),
               ),
               const SizedBox(height: 8),
@@ -2949,7 +2892,7 @@ class _SpotifyPlaylistCard extends StatelessWidget {
               if (subtitle != null || playlist.displayTrackCount > 0) ...[
                 const SizedBox(height: 2),
                 Text(
-                  subtitle ?? '${playlist.displayTrackCount} 首歌曲',
+                  subtitle ?? '${playlist.displayTrackCount} 首',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -3089,8 +3032,8 @@ class HomeScreen extends StatelessWidget {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 16),
-            child: _SpotifyQuickGrid(state: state),
+            padding: const EdgeInsets.only(top: 6, bottom: 12),
+            child: _HomeQuickStrip(state: state),
           ),
         ),
         if (leadTrack != null)
@@ -3126,7 +3069,7 @@ class HomeScreen extends StatelessWidget {
           ),
           SliverToBoxAdapter(
             child: SizedBox(
-              height: 204,
+              height: 214,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -3135,30 +3078,6 @@ class HomeScreen extends StatelessWidget {
                 itemBuilder: (context, index) => _SpotifyPlaylistCard(
                   playlist: state.recommendedPlaylists[index],
                 ),
-              ),
-            ),
-          ),
-        ],
-        if (continueTracks.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: SectionHeader(
-              '最近常听',
-              action: '全部 (${continueTracks.length})',
-              onTap: () => _openTrackCollection(
-                context,
-                title: '最近播放',
-                tracks: state.recent,
-                emptyMessage: '还没有播放历史',
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 190,
-              child: HorizontalTracks(
-                tracks: continueTracks.take(10).toList(),
-                shapeId: 'home_continue_cards',
-                shapeTitle: '接着听卡片形状',
               ),
             ),
           ),
@@ -3184,65 +3103,60 @@ class HomeScreen extends StatelessWidget {
         ],
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Material(
-              color: scheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ListeningStatsScreen(),
-                  ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ListeningStatsScreen(),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.equalizer_rounded,
-                        color: scheme.primary,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '本周已听 ${state.stats.weekLabel}',
-                                style: TextStyle(
-                                  fontWeight: state.emphasisWeight,
-                                  color: scheme.onSurface,
-                                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.equalizer_rounded,
+                      color: scheme.primary,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '本周已听 ${state.stats.weekLabel}',
+                              style: TextStyle(
+                                fontWeight: state.emphasisWeight,
+                                color: scheme.onSurface,
                               ),
-                              TextSpan(
-                                text:
-                                    ' · 连续 ${state.stats.streakDays} 天 · 累计 ${state.stats.totalPlays} 次',
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                            ),
+                            TextSpan(
+                              text:
+                                  ' · 连续 ${state.stats.streakDays} 天 · 累计 ${state.stats.totalPlays} 次',
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
                               ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -4648,29 +4562,6 @@ class _SearchEmptyStateCard extends StatelessWidget {
   }
 }
 
-/// Square tonal glyph used where a cover is unavailable.
-class _TonalGlyph extends StatelessWidget {
-  const _TonalGlyph({
-    required this.icon,
-    required this.background,
-    required this.foreground,
-    this.size = 56,
-  });
-  final IconData icon;
-  final Color background;
-  final Color foreground;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    color: background,
-    alignment: Alignment.center,
-    child: Icon(icon, color: foreground, size: size * .44),
-  );
-}
-
 /// Large M3 Expressive shortcut: tonal container, shaped glyph and a big
 /// numeric readout as the visual anchor.
 class _ExpressiveShortcut extends StatelessWidget {
@@ -5878,7 +5769,13 @@ class _NowPlayingDismissScope extends InheritedWidget {
   final VoidCallback onCancel;
 
   static _NowPlayingDismissScope of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_NowPlayingDismissScope>()!;
+      context.dependOnInheritedWidgetOfExactType<_NowPlayingDismissScope>() ??
+      _NowPlayingDismissScope(
+        onUpdate: (_) {},
+        onEnd: (_) {},
+        onCancel: () {},
+        child: const SizedBox.shrink(),
+      );
 
   @override
   bool updateShouldNotify(_NowPlayingDismissScope oldWidget) => false;
@@ -6183,20 +6080,26 @@ class PlayerScreen extends StatelessWidget {
 }
 
 class _TabletPlayerScreen extends StatelessWidget {
-  const _TabletPlayerScreen({required this.dismiss});
+  const _TabletPlayerScreen({this.dismiss});
 
-  final _NowPlayingDismissScope dismiss;
+  final _NowPlayingDismissScope? dismiss;
 
   @override
   Widget build(BuildContext context) {
     final state = MelodyScope.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    final lyricInk = _albumLyricInk(state.coverPalette, isDark);
+    final contrastBase = isDark ? Colors.black : Colors.white;
     final shape = M3ContentShape.values[state.cardShape('player_cover', 4)];
+    final coverBorder = _m3ContentBorder(shape);
+    final dismissScope = dismiss ?? _NowPlayingDismissScope.of(context);
+
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onVerticalDragUpdate: dismiss.onUpdate,
-      onVerticalDragEnd: dismiss.onEnd,
-      onVerticalDragCancel: dismiss.onCancel,
+      onVerticalDragUpdate: dismissScope.onUpdate,
+      onVerticalDragEnd: dismissScope.onEnd,
+      onVerticalDragCancel: dismissScope.onCancel,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(
@@ -6206,269 +6109,366 @@ class _TabletPlayerScreen extends StatelessWidget {
                 child: _MiniGradientFill(colors: _miniGradient(state, scheme)),
               ),
               Positioned.fill(
-                child: AlbumBackground(
-                  singleColor: state.singleColorPlayerBackground,
-                  colors: state.flowPalette,
-                  trackId: state.current.id,
-                  coverUrl: state.current.coverUrl,
-                  lowPower: state.efficientRendering,
-                  animate: state.playing,
+                child: RepaintBoundary(
+                  child: AlbumBackground(
+                    singleColor: state.singleColorPlayerBackground,
+                    colors: state.flowPalette,
+                    trackId: state.current.id,
+                    coverUrl: state.current.coverUrl,
+                    lowPower: state.efficientRendering,
+                    animate: state.playing,
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: contrastBase.withValues(
+                      alpha: isDark
+                          ? (state.singleColorPlayerBackground ? .22 : .08)
+                          : 0,
+                    ),
+                  ),
                 ),
               ),
             ],
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final compactHeight = constraints.maxHeight < 500;
-                  final hPad = compactHeight ? 22.0 : 36.0;
-                  final vPad = compactHeight ? 10.0 : 20.0;
+                  final compactHeight = constraints.maxHeight < 520;
+                  final hPad = compactHeight ? 20.0 : 36.0;
+                  final vPad = compactHeight ? 8.0 : 20.0;
                   return Row(
                     children: [
+                      // Left: Material 3 Expressive Music Deck
                       Expanded(
-                        flex: 10,
+                        flex: 9,
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(
                             hPad,
                             vPad,
-                            hPad,
-                            compactHeight ? 12 : 28,
+                            compactHeight ? 16 : 28,
+                            compactHeight ? 10 : 24,
                           ),
-                          child: Column(
-                            children: [
-                              Row(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 480),
+                              child: Column(
                                 children: [
-                                  IconButton.filledTonal(
-                                    visualDensity: compactHeight
-                                        ? VisualDensity.compact
-                                        : VisualDensity.standard,
-                                    tooltip: '收起播放器',
-                                    onPressed: () => Navigator.of(
-                                      context,
-                                      rootNavigator: true,
-                                    ).pop(),
-                                    icon: const Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  ActionChip(
-                                    visualDensity: VisualDensity.compact,
-                                    avatar: const Icon(
-                                      Icons.high_quality_rounded,
-                                      size: 15,
-                                    ),
-                                    label: Text(
-                                      state.quality.label,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    onPressed: () => _qualitySheet(context),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  IconButton(
-                                    visualDensity: compactHeight
-                                        ? VisualDensity.compact
-                                        : VisualDensity.standard,
-                                    tooltip: '播放队列',
-                                    onPressed: () => _showQueue(context),
-                                    icon: const Icon(Icons.queue_music_rounded),
-                                  ),
-                                  IconButton(
-                                    visualDensity: compactHeight
-                                        ? VisualDensity.compact
-                                        : VisualDensity.standard,
-                                    onPressed: () =>
-                                        _trackActions(context, state.current),
-                                    icon: const Icon(Icons.more_vert_rounded),
-                                  ),
-                                ],
-                              ),
-                              SizedBox(height: compactHeight ? 6 : 12),
-                              Expanded(
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 520,
-                                      maxHeight: 520,
-                                    ),
-                                    child: AspectRatio(
-                                      aspectRatio: 1,
-                                      child: GestureDetector(
-                                        onTap: () => Navigator.push(
+                                  // Top utility bar
+                                  Row(
+                                    children: [
+                                      IconButton.filledTonal(
+                                        visualDensity: compactHeight
+                                            ? VisualDensity.compact
+                                            : VisualDensity.standard,
+                                        tooltip: '收起播放器',
+                                        onPressed: () => Navigator.of(
                                           context,
-                                          _lyricsRoute(),
+                                          rootNavigator: true,
+                                        ).pop(),
+                                        icon: const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
                                         ),
-                                        onLongPress: () => _editCardShape(
+                                      ),
+                                      const Spacer(),
+                                      ActionChip(
+                                        visualDensity: VisualDensity.compact,
+                                        avatar: const Icon(
+                                          Icons.high_quality_rounded,
+                                          size: 15,
+                                        ),
+                                        label: Text(
+                                          state.quality.label,
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        onPressed: () => _qualitySheet(context),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: '歌词与背景设置',
+                                        color: lyricInk,
+                                        onPressed: () =>
+                                            _lyricPickerSheet(context),
+                                        icon: const Icon(Icons.tune_rounded),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: '播放队列',
+                                        color: lyricInk,
+                                        onPressed: () => _showQueue(context),
+                                        icon: const Icon(
+                                          Icons.queue_music_rounded,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        visualDensity: compactHeight
+                                            ? VisualDensity.compact
+                                            : VisualDensity.standard,
+                                        color: lyricInk,
+                                        tooltip: '更多操作',
+                                        onPressed: () => _trackActions(
                                           context,
-                                          state,
-                                          'player_cover',
-                                          title: '播放页封面形状',
+                                          state.current,
                                         ),
-                                        child: _MiniSwipeSkip(
-                                          onSkip: state.skip,
-                                          clipWhenSliding: false,
-                                          child: _PlayerElementHero(
-                                            tag: 'now-cover',
-                                            shape: _m3ContentBorder(shape),
-                                            child: Cover(
-                                              track: state.current,
-                                              size: 620,
-                                              radius: 0,
+                                        icon: const Icon(
+                                          Icons.more_vert_rounded,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(height: compactHeight ? 6 : 14),
+
+                                  // Expressive Hero Cover
+                                  Expanded(
+                                    child: Center(
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxWidth: compactHeight ? 240 : 380,
+                                          maxHeight: compactHeight ? 240 : 380,
+                                        ),
+                                        child: AspectRatio(
+                                          aspectRatio: 1,
+                                          child: GestureDetector(
+                                            onLongPress: () => _editCardShape(
+                                              context,
+                                              state,
+                                              'player_cover',
+                                              title: '播放页封面形状',
+                                            ),
+                                            child: _MiniSwipeSkip(
+                                              onSkip: state.skip,
+                                              clipWhenSliding: false,
+                                              child: AnimatedScale(
+                                                scale: state.playing ? 1.0 : 0.94,
+                                                duration: const Duration(
+                                                  milliseconds: 380,
+                                                ),
+                                                curve: Curves.easeOutBack,
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha: isDark
+                                                                  ? 0.35
+                                                                  : 0.16,
+                                                            ),
+                                                        blurRadius: 28,
+                                                        spreadRadius: 2,
+                                                        offset: const Offset(
+                                                          0,
+                                                          12,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: _PlayerElementHero(
+                                                    tag: 'now-cover',
+                                                    shape: coverBorder,
+                                                    child: Cover(
+                                                      track: state.current,
+                                                      size: 600,
+                                                      radius: 0,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              SizedBox(height: compactHeight ? 8 : 20),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        _PlayerElementHero(
-                                          tag: 'now-title',
-                                          child: Text(
-                                            state.current.title,
-                                            maxLines: compactHeight ? 1 : 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style:
-                                                (compactHeight
-                                                        ? Theme.of(
-                                                            context,
-                                                          ).textTheme.titleLarge
+                                  SizedBox(height: compactHeight ? 8 : 16),
+
+                                  // Track Title, Artist & Like
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            _PlayerElementHero(
+                                              tag: 'now-title',
+                                              child: Text(
+                                                state.current.title,
+                                                maxLines: compactHeight ? 1 : 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: (compactHeight
+                                                        ? Theme.of(context)
+                                                              .textTheme
+                                                              .titleLarge
                                                         : Theme.of(context)
                                                               .textTheme
                                                               .headlineSmall)
                                                     ?.copyWith(
                                                       fontWeight:
                                                           state.emphasisWeight,
+                                                      color: lyricInk,
                                                     ),
-                                          ),
-                                        ),
-                                        Material(
-                                          color: Colors.transparent,
-                                          child: InkWell(
-                                            borderRadius: BorderRadius.circular(
-                                              10,
+                                              ),
                                             ),
-                                            onTap: () =>
-                                                _triggerArtistSearchFromPlayer(
-                                                  context,
-                                                  state,
-                                                  state.current.artist,
-                                                ),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 2,
-                                                  ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Flexible(
-                                                    child: _PlayerElementHero(
-                                                      tag: 'now-artist',
-                                                      child: Text(
-                                                        state.current.artist,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: Theme.of(context)
-                                                            .textTheme
-                                                            .titleMedium
-                                                            ?.copyWith(
-                                                              color: scheme
-                                                                  .onSurfaceVariant,
+                                            Material(
+                                              color: Colors.transparent,
+                                              child: InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                onTap: () =>
+                                                    _triggerArtistSearchFromPlayer(
+                                                      context,
+                                                      state,
+                                                      state.current.artist,
+                                                    ),
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Flexible(
+                                                        child: _PlayerElementHero(
+                                                          tag: 'now-artist',
+                                                          child: Text(
+                                                            state
+                                                                .current
+                                                                .artist,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: Theme.of(
+                                                              context,
+                                                            )
+                                                                .textTheme
+                                                                .titleMedium
+                                                                ?.copyWith(
+                                                                  color: lyricInk
+                                                                      .withValues(
+                                                                        alpha:
+                                                                            .74,
+                                                                      ),
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 2),
+                                                      Icon(
+                                                        Icons
+                                                            .chevron_right_rounded,
+                                                        size: 18,
+                                                        color: lyricInk
+                                                            .withValues(
+                                                              alpha: .68,
                                                             ),
                                                       ),
-                                                    ),
+                                                    ],
                                                   ),
-                                                  const SizedBox(width: 2),
-                                                  Icon(
-                                                    Icons.chevron_right_rounded,
-                                                    size: 18,
-                                                    color: scheme
-                                                        .onSurfaceVariant
-                                                        .withValues(alpha: .72),
-                                                  ),
-                                                ],
+                                                ),
                                               ),
                                             ),
-                                          ),
+                                          ],
+                                        ),
+                                      ),
+                                      ExpressiveIconButton(
+                                        onPressed: () =>
+                                            state.toggleLike(state.current),
+                                        selected: state.isLiked(state.current),
+                                        tonal: true,
+                                        icon: Icon(
+                                          state.isLiked(state.current)
+                                              ? Icons.favorite_rounded
+                                              : Icons.favorite_border_rounded,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(height: compactHeight ? 4 : 10),
+
+                                  // Timeline Progress
+                                  _PlaybackTimelineBuilder(
+                                    state: state,
+                                    builder: (context, timeline) => Column(
+                                      children: [
+                                        M3EWavyProgressIndicator(
+                                          indeterminate:
+                                              state.preparingPlayback,
+                                          value:
+                                              timeline
+                                                      .duration
+                                                      .inMilliseconds ==
+                                                  0
+                                              ? 0
+                                              : (timeline
+                                                            .position
+                                                            .inMilliseconds /
+                                                        timeline
+                                                            .duration
+                                                            .inMilliseconds)
+                                                    .clamp(0, 1),
+                                          onChanged: state.preparingPlayback
+                                              ? null
+                                              : (value) => state.seek(
+                                                  Duration(
+                                                    milliseconds:
+                                                        (timeline
+                                                                    .duration
+                                                                    .inMilliseconds *
+                                                                value)
+                                                            .round(),
+                                                  ),
+                                                ),
+                                          animate:
+                                              state.playing ||
+                                              state.preparingPlayback,
+                                        ),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              _duration(timeline.position),
+                                              style: TextStyle(
+                                                color: lyricInk.withValues(
+                                                  alpha: .72,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              '-${_duration(timeline.duration - timeline.position)}',
+                                              style: TextStyle(
+                                                color: lyricInk.withValues(
+                                                  alpha: .72,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
                                   ),
-                                  ExpressiveIconButton(
-                                    onPressed: () =>
-                                        state.toggleLike(state.current),
-                                    selected: state.isLiked(state.current),
-                                    tonal: true,
-                                    icon: Icon(
-                                      state.isLiked(state.current)
-                                          ? Icons.favorite_rounded
-                                          : Icons.favorite_border_rounded,
-                                    ),
-                                  ),
+                                  SizedBox(height: compactHeight ? 4 : 8),
+
+                                  // Expressive Transport Controls
+                                  _PlayerTransportControls(state: state),
                                 ],
                               ),
-                              SizedBox(height: compactHeight ? 4 : 12),
-                              _PlaybackTimelineBuilder(
-                                state: state,
-                                builder: (context, timeline) => Column(
-                                  children: [
-                                    M3EWavyProgressIndicator(
-                                      indeterminate: state.preparingPlayback,
-                                      value:
-                                          timeline.duration.inMilliseconds == 0
-                                          ? 0
-                                          : (timeline.position.inMilliseconds /
-                                                    timeline
-                                                        .duration
-                                                        .inMilliseconds)
-                                                .clamp(0, 1),
-                                      onChanged: state.preparingPlayback
-                                          ? null
-                                          : (value) => state.seek(
-                                              Duration(
-                                                milliseconds:
-                                                    (timeline
-                                                                .duration
-                                                                .inMilliseconds *
-                                                            value)
-                                                        .round(),
-                                              ),
-                                            ),
-                                      animate:
-                                          state.playing ||
-                                          state.preparingPlayback,
-                                    ),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(_duration(timeline.position)),
-                                        Text(_duration(timeline.duration)),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(height: compactHeight ? 4 : 8),
-                              _PlayerTransportControls(state: state),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                      VerticalDivider(
-                        width: 1,
-                        color: scheme.outlineVariant.withValues(alpha: .55),
+
+                      // Right: Expressive Lyric Stage
+                      const Expanded(
+                        flex: 11,
+                        child: LyricsScreen(embedded: true),
                       ),
-                      const Expanded(flex: 9, child: _TabletLyricsPane()),
                     ],
                   );
                 },
@@ -6479,13 +6479,6 @@ class _TabletPlayerScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TabletLyricsPane extends StatefulWidget {
-  const _TabletLyricsPane();
-
-  @override
-  State<_TabletLyricsPane> createState() => _TabletLyricsPaneState();
 }
 
 class _LyricLineMotion {
@@ -6632,389 +6625,6 @@ class _LyricLineSpringShiftState extends State<_LyricLineSpringShift>
   );
 }
 
-class _TabletLyricsPaneState extends State<_TabletLyricsPane> {
-  final ScrollController controller = ScrollController();
-  final ValueNotifier<_LyricLineMotion> lineMotion = ValueNotifier(
-    const _LyricLineMotion.idle(),
-  );
-  int motionSerial = 0;
-  int previous = -1;
-
-  void moveLinesTo(double target, MelodyState state, int activeIndex) {
-    final position = controller.position;
-    final end = target.clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-    final delta = end - position.pixels;
-    if (delta.abs() < .25) return;
-    position.jumpTo(end);
-    lineMotion.value = _LyricLineMotion(
-      serial: ++motionSerial,
-      offset: delta,
-      activeIndex: activeIndex,
-      mass: state.lyricScrollMass,
-      stiffness: state.lyricScrollStiffness,
-      damping: state.lyricScrollDamping,
-    );
-  }
-
-  @override
-  void dispose() {
-    lineMotion.dispose();
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = MelodyScope.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = scheme.brightness == Brightness.dark;
-    final lyricInk = _albumLyricInk(state.coverPalette, isDark);
-    final contrastBase = isDark ? Colors.black : Colors.white;
-    return ValueListenableBuilder<PlaybackTimeline>(
-      valueListenable: state.playbackTimeline,
-      builder: (context, timeline, _) {
-        final lyricPosition =
-            timeline.position - Duration(milliseconds: state.lyricDelayMs);
-        final active = LyricsParser.activeLine(state.lyrics, lyricPosition);
-        if (active >= 0 && active != previous && controller.hasClients) {
-          previous = active;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !controller.hasClients) return;
-            moveLinesTo(
-              (active * 88.0 - controller.position.viewportDimension * .36)
-                  .clamp(0.0, controller.position.maxScrollExtent)
-                  .toDouble(),
-              state,
-              active,
-            );
-          });
-        }
-        return ColoredBox(
-          color: contrastBase.withValues(alpha: isDark ? .14 : .16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compactHeight = constraints.maxHeight < 500;
-              return Padding(
-                padding: EdgeInsets.fromLTRB(
-                  compactHeight ? 22 : 34,
-                  compactHeight ? 16 : 34,
-                  compactHeight ? 22 : 34,
-                  compactHeight ? 12 : 24,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '歌词',
-                                style:
-                                    (compactHeight
-                                            ? Theme.of(
-                                                context,
-                                              ).textTheme.titleLarge
-                                            : Theme.of(
-                                                context,
-                                              ).textTheme.headlineMedium)
-                                        ?.copyWith(color: lyricInk),
-                              ),
-                              Text(
-                                '${state.lyricDelayMs >= 0 ? '+' : ''}${state.lyricDelayMs} ms',
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: lyricInk.withValues(alpha: .72),
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        ExpressiveIconButton(
-                          size: compactHeight ? 38 : 44,
-                          tooltip: state.showTranslation ? '隐藏翻译' : '显示翻译',
-                          tonal: true,
-                          selected: state.showTranslation,
-                          onPressed: () => state.setSetting(
-                            'showTranslation',
-                            !state.showTranslation,
-                          ),
-                          icon: const Icon(Icons.translate_rounded),
-                        ),
-                        const SizedBox(width: 8),
-                        ExpressiveIconButton(
-                          size: compactHeight ? 38 : 44,
-                          tooltip: '歌词与时间',
-                          tonal: true,
-                          onPressed: () => _lyricPickerSheet(context),
-                          icon: const Icon(Icons.tune_rounded),
-                        ),
-                        const SizedBox(width: 8),
-                        ExpressiveIconButton(
-                          size: compactHeight ? 38 : 44,
-                          tooltip: '全屏沉浸歌词',
-                          tonal: true,
-                          onPressed: () =>
-                              Navigator.push(context, _lyricsRoute()),
-                          icon: const Icon(Icons.open_in_full_rounded),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: compactHeight ? 8 : 18),
-                    Expanded(
-                      child: state.loadingLyrics
-                          ? const Center(child: MorphingLoadingIndicator())
-                          : state.instrumentalLyrics
-                          ? InstrumentalLyricStage(
-                              playing: state.playing,
-                              compact: true,
-                            )
-                          : state.lyrics.isEmpty
-                          ? const Center(child: Text('暂未找到歌词'))
-                          : ListView.builder(
-                              controller: controller,
-                              padding: EdgeInsets.symmetric(
-                                vertical: compactHeight ? 60 : 120,
-                              ),
-                              itemCount: state.lyrics.length,
-                              itemBuilder: (context, index) {
-                                final line = state.lyrics[index];
-                                final selected =
-                                    index == active &&
-                                    lyricPosition >= line.start &&
-                                    (!line.isInterlude ||
-                                        lyricPosition < line.end);
-                                final completed =
-                                    !line.isInterlude &&
-                                    lyricPosition >= line.end;
-                                final adjacent =
-                                    active >= 0 && (index - active).abs() == 1;
-                                final rowOpacity = selected
-                                    ? 1.0
-                                    : index == active - 1
-                                    ? .94
-                                    : index == active + 1
-                                    ? .68
-                                    : completed
-                                    ? .86
-                                    : .48;
-                                final cadenceMs =
-                                    index + 1 < state.lyrics.length
-                                    ? math.max(
-                                        1,
-                                        (state.lyrics[index + 1].start -
-                                                line.start)
-                                            .inMilliseconds,
-                                      )
-                                    : math.max(
-                                        1,
-                                        (line.end - line.start).inMilliseconds,
-                                      );
-                                final scaleDuration = Duration(
-                                  milliseconds: (cadenceMs * .38).round().clamp(
-                                    340,
-                                    460,
-                                  ),
-                                );
-                                const scaleCurve = Cubic(.22, .68, .18, 1);
-                                final enterMs = (cadenceMs * .20).round().clamp(
-                                  75,
-                                  245,
-                                );
-                                final exitMs = (cadenceMs * .29).round().clamp(
-                                  120,
-                                  360,
-                                );
-                                final accent = albumLyricRoleColor(
-                                  state.coverPalette,
-                                  isDark,
-                                  line.alignRight ? 1 : 0,
-                                );
-                                final targetTextStyle =
-                                    (Theme.of(context).textTheme.titleLarge ??
-                                            const TextStyle(fontSize: 22))
-                                        .copyWith(
-                                          fontWeight: selected
-                                              ? state.emphasisWeight
-                                              : state.normalWeight,
-                                          color: selected || completed
-                                              ? accent
-                                              : lyricInk,
-                                          shadows: selected && isDark
-                                              ? [
-                                                  Shadow(
-                                                    color: accent.withValues(
-                                                      alpha: .30,
-                                                    ),
-                                                    blurRadius: 12,
-                                                  ),
-                                                ]
-                                              : const [],
-                                          height: 1.25,
-                                        );
-                                return Padding(
-                                  padding: EdgeInsets.only(
-                                    left: line.alignRight ? 24 : 0,
-                                    right: line.alignRight ? 0 : 24,
-                                  ),
-                                  child: _LyricLineSpringShift(
-                                    motion: lineMotion,
-                                    index: index,
-                                    child: AnimatedOpacity(
-                                      duration: const Duration(
-                                        milliseconds: 260,
-                                      ),
-                                      curve: Curves.easeOutCubic,
-                                      opacity: rowOpacity,
-                                      child: _LyricSpringPulse(
-                                        active: selected,
-                                        enterDuration: Duration(
-                                          milliseconds: enterMs,
-                                        ),
-                                        exitDuration: Duration(
-                                          milliseconds: exitMs,
-                                        ),
-                                        child: AnimatedScale(
-                                          duration: scaleDuration,
-                                          curve: scaleCurve,
-                                          alignment: line.alignRight
-                                              ? Alignment.centerRight
-                                              : Alignment.centerLeft,
-                                          scale: selected
-                                              ? 1.06
-                                              : index == active - 1
-                                              ? .93
-                                              : adjacent
-                                              ? .90
-                                              : .84,
-                                          child: InkWell(
-                                            borderRadius: BorderRadius.circular(
-                                              18,
-                                            ),
-                                            onTap: () => state.seek(
-                                              line.start +
-                                                  Duration(
-                                                    milliseconds:
-                                                        state.lyricDelayMs,
-                                                  ),
-                                            ),
-                                            child: Padding(
-                                              padding: EdgeInsets.symmetric(
-                                                vertical: compactHeight
-                                                    ? 9
-                                                    : 14,
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    line.alignRight
-                                                    ? CrossAxisAlignment.end
-                                                    : CrossAxisAlignment.start,
-                                                children: [
-                                                  TweenAnimationBuilder<
-                                                    TextStyle
-                                                  >(
-                                                    tween: TextStyleTween(
-                                                      begin: targetTextStyle,
-                                                      end: targetTextStyle,
-                                                    ),
-                                                    duration: scaleDuration,
-                                                    curve: scaleCurve,
-                                                    builder:
-                                                        (
-                                                          context,
-                                                          animatedStyle,
-                                                          _,
-                                                        ) => Text(
-                                                          line.isInterlude
-                                                              ? '♪  ♫  ♪'
-                                                              : line.text,
-                                                          textAlign:
-                                                              line.alignRight
-                                                              ? TextAlign.right
-                                                              : TextAlign.left,
-                                                          style: animatedStyle,
-                                                        ),
-                                                  ),
-                                                  if (line
-                                                          .backgroundText
-                                                          ?.isNotEmpty ==
-                                                      true)
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            top: 4,
-                                                          ),
-                                                      child: Text(
-                                                        line.backgroundText!,
-                                                        style: Theme.of(context)
-                                                            .textTheme
-                                                            .titleMedium
-                                                            ?.copyWith(
-                                                              color:
-                                                                  selected ||
-                                                                      completed
-                                                                  ? albumLyricRoleColor(
-                                                                      state
-                                                                          .coverPalette,
-                                                                      isDark,
-                                                                      2,
-                                                                    )
-                                                                  : lyricInk
-                                                                        .withValues(
-                                                                          alpha:
-                                                                              .56,
-                                                                        ),
-                                                            ),
-                                                      ),
-                                                    ),
-                                                  if (state.showTranslation &&
-                                                      line
-                                                              .translation
-                                                              ?.isNotEmpty ==
-                                                          true)
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            top: 5,
-                                                          ),
-                                                      child: Text(
-                                                        line.translation!,
-                                                        style: TextStyle(
-                                                          color: lyricInk
-                                                              .withValues(
-                                                                alpha: .80,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
-}
-
 class _PlayerTransportControls extends StatefulWidget {
   const _PlayerTransportControls({required this.state});
   final MelodyState state;
@@ -7111,24 +6721,28 @@ class _PlayerTransportControlsState extends State<_PlayerTransportControls> {
 }
 
 class LyricsScreen extends StatefulWidget {
-  const LyricsScreen({super.key});
+  const LyricsScreen({super.key, this.embedded = false});
+  final bool embedded;
   @override
   State<LyricsScreen> createState() => _LyricsScreenState();
 }
 
 class _LyricsScreenState extends State<LyricsScreen>
-    with SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver {
   static const estimatedLyricExtent = 116.0;
   final controller = ScrollController();
   final Map<String, GlobalKey> lyricItemKeys = {};
-  late final Ticker lyricTicker;
+  Timer? _lyricClockTimer;
+  int _activeLyricFps = 0;
+  bool _tickerModeEnabled = true;
+  bool _appActive = true;
   final ValueNotifier<_LyricLineMotion> lineMotion = ValueNotifier(
     const _LyricLineMotion.idle(),
   );
   late final ValueNotifier<Duration> lyricClock;
   MelodyState? melodyState;
-  Duration nextLyricFrame = Duration.zero;
   int liveActive = -1;
+  int liveActiveMask = 0;
   String liveTrackId = '';
   String keyedTrackId = '';
   int lastIndex = -1;
@@ -7144,8 +6758,19 @@ class _LyricsScreenState extends State<LyricsScreen>
   Timer? dockBlurTimer;
 
   void _scheduleDockHide() {
+    if (widget.embedded) return;
     dockIdleTimer?.cancel();
-    dockIdleTimer = Timer(const Duration(seconds: 5), () {
+    final delay = melodyState?.lyricDockHideDelaySeconds ?? 5;
+    if (delay <= 0) {
+      if (!dockVisible || !dockKeepBlur) {
+        setState(() {
+          dockVisible = true;
+          dockKeepBlur = true;
+        });
+      }
+      return;
+    }
+    dockIdleTimer = Timer(Duration(seconds: delay), () {
       if (!mounted || userScrolling || !dockVisible) return;
       setState(() => dockVisible = false);
       dockBlurTimer?.cancel();
@@ -7158,6 +6783,7 @@ class _LyricsScreenState extends State<LyricsScreen>
   }
 
   void _wakeDock() {
+    if (widget.embedded) return;
     dockBlurTimer?.cancel();
     if (!dockVisible || !dockKeepBlur) {
       setState(() {
@@ -7168,40 +6794,78 @@ class _LyricsScreenState extends State<LyricsScreen>
     _scheduleDockHide();
   }
 
+  bool _hasDisplayableLyrics(MelodyState state) =>
+      !state.loadingLyrics &&
+      !state.instrumentalLyrics &&
+      state.lyrics.isNotEmpty;
+
+  bool _shouldRunLyricClock(MelodyState state) =>
+      state.playing &&
+      _hasDisplayableLyrics(state) &&
+      _tickerModeEnabled &&
+      _appActive;
+
+  void _syncLyricClockTimer(MelodyState state) {
+    if (!_shouldRunLyricClock(state)) {
+      _lyricClockTimer?.cancel();
+      _lyricClockTimer = null;
+      _activeLyricFps = 0;
+      return;
+    }
+    final fps = state.lyricFrameRate.clamp(15, 60);
+    if (_lyricClockTimer != null && _activeLyricFps == fps) return;
+    _lyricClockTimer?.cancel();
+    _activeLyricFps = fps;
+    final frameInterval = Duration(microseconds: (1000000 / fps).round());
+    _lyricClockTimer = Timer.periodic(
+      frameInterval,
+      (_) => _tickLyricClock(),
+    );
+  }
+
+  void _tickLyricClock() {
+    final state = melodyState;
+    if (!mounted || state == null || !_shouldRunLyricClock(state)) return;
+    // The player's general position stream may update only every 200 ms on
+    // long tracks. Poll player.position at the user's lyric frame cap via a
+    // throttled timer instead of a vsync Ticker so 120 Hz screens do not
+    // composite idle display frames between lyric samples.
+    final position =
+        state.player.position - Duration(milliseconds: state.lyricDelayMs);
+    lyricClock.value = position;
+    final nextActive = _activeLyricIndex(state.lyrics, position);
+    final nextMask = _overlappingVocalMask(
+      state.lyrics,
+      nextActive,
+      position,
+    );
+    if (nextActive != liveActive ||
+        nextMask != liveActiveMask ||
+        liveTrackId != state.current.id) {
+      liveActive = nextActive;
+      liveActiveMask = nextMask;
+      liveTrackId = state.current.id;
+      setState(() {});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scheduleDockHide();
     lyricClock = ValueNotifier(Duration.zero);
-    lyricTicker = createTicker((elapsed) {
-      // The player's general position stream may update only every 200 ms on
-      // long tracks. Lyrics need a local high-frequency clock so very short
-      // lines and karaoke words still become visible without rebuilding the
-      // whole application at frame rate.
-      // Follow display vsync while honoring the user's lyric-only frame cap.
-      // 30 FPS is the default balance; line transitions remain implicit and
-      // therefore still interpolate smoothly between clock samples.
-      final fps = melodyState?.lyricFrameRate ?? 30;
-      final frameInterval = Duration(microseconds: (1000000 / fps).round());
-      if (elapsed < nextLyricFrame) return;
-      nextLyricFrame += frameInterval;
-      if (elapsed - nextLyricFrame > frameInterval) {
-        nextLyricFrame = elapsed + frameInterval;
-      }
-      // Only karaoke words listen to this clock. The whole page rebuilds only
-      // when the active line changes, preserving implicit animations.
-      final state = melodyState;
-      if (!mounted || state?.playing != true) return;
-      final position =
-          state!.player.position - Duration(milliseconds: state.lyricDelayMs);
-      lyricClock.value = position;
-      final nextActive = _activeLyricIndex(state.lyrics, position);
-      if (nextActive != liveActive || liveTrackId != state.current.id) {
-        liveActive = nextActive;
-        liveTrackId = state.current.id;
-        setState(() {});
-      }
-    })..start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_appActive == active) return;
+    _appActive = active;
+    final currentState = melodyState;
+    if (currentState != null) {
+      _syncLyricClockTimer(currentState);
+    }
   }
 
   static int _activeLyricIndex(List<LyricLine> lines, Duration position) {
@@ -7215,24 +6879,84 @@ class _LyricsScreenState extends State<LyricsScreen>
     return index;
   }
 
+  static bool _isOverlappingVocalLine(
+    LyricLine line,
+    int index,
+    int active,
+    Duration position,
+  ) =>
+      index < active &&
+      active - index <= 8 &&
+      line.isVocalActiveAt(position) &&
+      (line.words.isNotEmpty ||
+          line.backgroundWords.isNotEmpty ||
+          line.agent != null ||
+          line.alignRight);
+
+  static int _overlappingVocalMask(
+    List<LyricLine> lines,
+    int active,
+    Duration position,
+  ) {
+    if (active <= 0) return 0;
+    var mask = 0;
+    final minIndex = math.max(0, active - 8);
+    for (var i = minIndex; i < active; i++) {
+      if (_isOverlappingVocalLine(lines[i], i, active, position)) {
+        mask |= 1 << (active - i);
+      }
+    }
+    return mask;
+  }
+
+  static int _scrollAnchorIndex(
+    List<LyricLine> lines,
+    int active,
+    Duration position,
+  ) {
+    if (active <= 0) return active;
+    final minIndex = math.max(0, active - 8);
+    for (var i = minIndex; i < active; i++) {
+      if (_isOverlappingVocalLine(lines[i], i, active, position)) {
+        return i;
+      }
+    }
+    return active;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _tickerModeEnabled = TickerMode.valuesOf(context).enabled;
     melodyState = MelodyScope.of(context);
     final state = melodyState!;
-    final position =
-        state.player.position - Duration(milliseconds: state.lyricDelayMs);
-    lyricClock.value = position;
-    liveActive = _activeLyricIndex(state.lyrics, position);
+    _syncLyricClockTimer(state);
+    if (_hasDisplayableLyrics(state)) {
+      final position =
+          state.player.position - Duration(milliseconds: state.lyricDelayMs);
+      lyricClock.value = position;
+      liveActive = _activeLyricIndex(state.lyrics, position);
+      liveActiveMask = _overlappingVocalMask(
+        state.lyrics,
+        liveActive,
+        position,
+      );
+    } else {
+      liveActive = -1;
+      liveActiveMask = 0;
+    }
     liveTrackId = state.current.id;
+    _scheduleDockHide();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     resumeTimer?.cancel();
     dockIdleTimer?.cancel();
     dockBlurTimer?.cancel();
-    lyricTicker.dispose();
+    _lyricClockTimer?.cancel();
+    _lyricClockTimer = null;
     lineMotion.dispose();
     lyricClock.dispose();
     controller.dispose();
@@ -7318,7 +7042,7 @@ class _LyricsScreenState extends State<LyricsScreen>
         estimatedTarget.clamp(0, controller.position.maxScrollExtent),
       );
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && request == scrollRequest && liveActive == index) {
+        if (mounted && request == scrollRequest) {
           autoScroll(index, lyrics, trackId, topInset, materializeAttempt + 1);
         }
       });
@@ -7334,453 +7058,611 @@ class _LyricsScreenState extends State<LyricsScreen>
   @override
   Widget build(BuildContext context) {
     final state = MelodyScope.of(context);
-    lyricTicker.muted = !state.playing;
+    _syncLyricClockTimer(state);
+    final embedded = widget.embedded;
     final systemPadding = MediaQuery.paddingOf(context);
-    final lyricsViewportTop = systemPadding.top + kToolbarHeight;
-    final lyricsListTopPadding = lyricsViewportTop + 34.0;
+    final lyricsViewportTop = embedded
+        ? 0.0
+        : systemPadding.top + kToolbarHeight;
+    final lyricsListTopPadding = embedded ? 48.0 : lyricsViewportTop + 34.0;
     final lyricPosition = lyricClock.value;
     final active = liveActive;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => autoScroll(
-        active,
-        state.lyrics,
-        state.current.id,
-        lyricsListTopPadding,
-      ),
+    final scrollAnchor = _scrollAnchorIndex(
+      state.lyrics,
+      active,
+      lyricPosition,
     );
+    if (_hasDisplayableLyrics(state)) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => autoScroll(
+          scrollAnchor,
+          state.lyrics,
+          state.current.id,
+          lyricsListTopPadding,
+        ),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final lyricInk = _albumLyricInk(state.coverPalette, isDark);
     final contrastBase = isDark ? Colors.black : Colors.white;
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        // Let the album-derived lyric background continue behind the status
-        // bar and toolbar. A translucent vertical scrim keeps the title
-        // readable without introducing the hard colour seam of an opaque bar.
-        backgroundColor: Colors.transparent,
-        foregroundColor: lyricInk,
-        surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-        ),
-
-        title: Column(
-          children: [
-            Text(
-              state.current.title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: MelodyScope.of(context).emphasisWeight,
-                color: lyricInk,
-              ),
-            ),
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _triggerArtistSearchFromPlayer(
-                context,
-                state,
-                state.current.artist,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        state.current.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: lyricInk.withValues(alpha: .72)),
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 14,
-                      color: lyricInk.withValues(alpha: .65),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            onPressed: () => _lyricPickerSheet(context),
-            tooltip: '选择歌词',
-            color: lyricInk,
-            icon: const Icon(Icons.tune_rounded),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Stack(
-        children: [
-          if (state.gradientPlayerBackground)
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: AlbumBackground(
-                  singleColor: state.singleColorPlayerBackground,
-                  colors: state.flowPalette,
-                  trackId: state.current.id,
-                  coverUrl: state.current.coverUrl,
-                  lowPower: state.efficientRendering,
-                  animate: state.playing,
-                ),
-              ),
-            ),
-          if (state.gradientPlayerBackground)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ColoredBox(
-                  color: contrastBase.withValues(alpha: isDark ? .26 : 0),
-                ),
-              ),
-            ),
+    final body = Stack(
+      children: [
+        if (!embedded && state.gradientPlayerBackground)
           Positioned.fill(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (event) {
-                if (event is ScrollStartNotification &&
-                    event.dragDetails != null) {
-                  userDragOffset = 0;
-                  _wakeDock();
+            child: RepaintBoundary(
+              child: AlbumBackground(
+                singleColor: state.singleColorPlayerBackground,
+                colors: state.flowPalette,
+                trackId: state.current.id,
+                coverUrl: state.current.coverUrl,
+                lowPower: state.efficientRendering,
+                animate: state.playing,
+              ),
+            ),
+          ),
+        if (!embedded && state.gradientPlayerBackground)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ColoredBox(
+                color: contrastBase.withValues(
+                  alpha: isDark
+                      ? (state.singleColorPlayerBackground ? .26 : .08)
+                      : 0,
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (event) {
+              if (event is ScrollStartNotification &&
+                  event.dragDetails != null) {
+                userDragOffset = 0;
+                _wakeDock();
+              }
+              if (event is ScrollUpdateNotification &&
+                  event.dragDetails != null) {
+                _wakeDock();
+                userDragOffset += (event.scrollDelta ?? 0).abs();
+                if (userDragOffset >= 18) {
+                  if (!userScrolling) {
+                    cancelLineMotion();
+                    userScrolling = true;
+                  }
+                  resumeTimer?.cancel();
                 }
-                if (event is ScrollUpdateNotification &&
-                    event.dragDetails != null) {
-                  _wakeDock();
-                  userDragOffset += (event.scrollDelta ?? 0).abs();
-                  if (userDragOffset >= 18) {
-                    if (!userScrolling) {
-                      cancelLineMotion();
-                      userScrolling = true;
+                if (!showLocateButton && userDragOffset >= 84) {
+                  setState(() => showLocateButton = true);
+                }
+              }
+              if (event is ScrollEndNotification) {
+                _scheduleDockHide();
+                if (userScrolling) {
+                  resumeTimer?.cancel();
+                  resumeTimer = Timer(const Duration(seconds: 3), () {
+                    if (mounted) {
+                      setState(() {
+                        userScrolling = false;
+                        showLocateButton = false;
+                        userDragOffset = 0;
+                        lastIndex = -1;
+                      });
                     }
-                    resumeTimer?.cancel();
-                  }
-                  if (!showLocateButton && userDragOffset >= 84) {
-                    setState(() => showLocateButton = true);
-                  }
+                  });
                 }
-                if (event is ScrollEndNotification) {
-                  _scheduleDockHide();
-                  if (userScrolling) {
-                    resumeTimer?.cancel();
-                    resumeTimer = Timer(const Duration(seconds: 3), () {
-                      if (mounted) {
-                        setState(() {
-                          userScrolling = false;
-                          showLocateButton = false;
-                          userDragOffset = 0;
-                          lastIndex = -1;
-                        });
-                      }
-                    });
-                  }
-                }
-                return false;
-              },
-              child: state.loadingLyrics
-                  ? const Center(child: MorphingLoadingIndicator())
-                  : state.instrumentalLyrics
-                  ? InstrumentalLyricStage(playing: state.playing)
-                  : state.lyrics.isEmpty
-                  ? const Center(child: Text('暂未找到歌词，可从右上角选择其他匹配'))
-                  : ListView.builder(
-                      controller: controller,
-                      // Keeping five screens of animated lyric rows alive was
-                      // expensive on older GPUs. A little over one screen still
-                      // makes fast scrolling feel immediate without heating the
-                      // device through off-screen karaoke repaints.
-                      cacheExtent: MediaQuery.sizeOf(context).height * 1.35,
-                      padding: EdgeInsets.fromLTRB(
-                        28,
-                        lyricsListTopPadding,
-                        28,
-                        240 + systemPadding.bottom,
-                      ),
-                      itemCount: state.lyrics.length,
-                      itemBuilder: (context, index) {
-                        final line = state.lyrics[index];
-                        final lineDurationMs = math.max(
-                          1,
-                          (line.end - line.start).inMilliseconds,
-                        );
-                        final cadenceMs = index + 1 < state.lyrics.length
-                            ? math.max(
-                                1,
-                                (state.lyrics[index + 1].start - line.start)
-                                    .inMilliseconds,
-                              )
-                            : lineDurationMs;
-                        final scaleDuration = Duration(
-                          milliseconds: (cadenceMs * .38).round().clamp(
-                            340,
-                            480,
-                          ),
-                        );
-                        const scaleCurve = Cubic(.22, .68, .18, 1);
-                        final selected =
-                            index == active &&
-                            lyricPosition >= line.start &&
-                            (!line.isInterlude || lyricPosition < line.end);
-                        final completed =
-                            !line.isInterlude &&
-                            (lyricPosition >= line.end ||
-                                (active >= 0 && index < active));
-                        final adjacent =
-                            active >= 0 && (index - active).abs() == 1;
-                        // Dense lyrics enter quickly enough to keep up, while
-                        // long phrases retain a calm transition. The incoming
-                        // row is deliberately a little faster than the row
-                        // being released.
-                        final enterMs = (cadenceMs * .20).round().clamp(
-                          75,
-                          245,
-                        );
-                        final exitMs = (cadenceMs * .29).round().clamp(
-                          120,
-                          360,
-                        );
-                        final opacityDuration = Duration(
-                          milliseconds: (cadenceMs * .28).round().clamp(
-                            220,
-                            360,
-                          ),
-                        );
-                        final lineAccent = albumLyricRoleColor(
-                          state.coverPalette,
-                          isDark,
-                          line.alignRight ? 1 : 0,
-                        );
-                        final harmonyAccent = albumLyricRoleColor(
-                          state.coverPalette,
-                          isDark,
-                          2,
-                        );
-                        final rowOpacity = selected
-                            ? 1.0
-                            : index == active - 1
-                            ? .94
-                            : index == active + 1
-                            ? .76
-                            : completed
-                            ? .86
-                            : .56;
-                        final targetLineStyle =
-                            (Theme.of(context).textTheme.titleLarge ??
-                                    const TextStyle(fontSize: 22))
-                                .copyWith(
-                                  fontWeight: selected
-                                      ? MelodyScope.of(context).emphasisWeight
-                                      : MelodyScope.of(context).normalWeight,
-                                  color: selected || completed
-                                      ? lineAccent
-                                      : lyricInk,
-                                  shadows: selected && isDark
-                                      ? [
-                                          Shadow(
-                                            color: lineAccent.withValues(
-                                              alpha: .30,
-                                            ),
-                                            blurRadius: 12,
-                                          ),
-                                        ]
-                                      : const [],
-                                  height: 1.25,
-                                );
-                        return Container(
-                          key: lyricItemKey(state.current.id, line, index),
-                          constraints: const BoxConstraints(minHeight: 94),
-                          // Reserve space on the side the active scale grows
-                          // toward. The animation remains unchanged while its
-                          // painted bounds stay inside the screen.
-                          padding: EdgeInsets.only(
-                            top: 10,
-                            bottom: 10,
-                            left: line.alignRight ? 36 : 0,
-                            right: line.alignRight ? 0 : 36,
-                          ),
-                          child: _LyricLineSpringShift(
-                            motion: lineMotion,
-                            index: index,
-                            scrollListenable: controller,
-                            edgeBlurEnabled: state.lyricBlur,
-                            topClearStart: lyricsViewportTop + 68,
-                            topFadeSpan: 96,
-                            bottomClearEnd:
-                                MediaQuery.sizeOf(context).height -
-                                ((dockVisible ? 168 : 96) +
-                                    systemPadding.bottom),
-                            bottomFadeSpan: 120,
-                            child: _LyricSpringPulse(
-                              active: selected,
-                              enterDuration: Duration(milliseconds: enterMs),
-                              exitDuration: Duration(milliseconds: exitMs),
-                              child: AnimatedScale(
-                                scale: selected
-                                    ? 1.10
-                                    : index == active - 1
-                                    ? .90
-                                    : adjacent
-                                    ? .84
-                                    : .75,
-                                alignment: line.alignRight
-                                    ? Alignment.centerRight
-                                    : Alignment.centerLeft,
-                                duration: scaleDuration,
-                                curve: scaleCurve,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(18),
-                                  onTap: () => state.seek(
-                                    line.start +
-                                        Duration(
-                                          milliseconds: state.lyricDelayMs,
+              }
+              return false;
+            },
+            child: state.loadingLyrics
+                ? const Center(child: MorphingLoadingIndicator())
+                : state.instrumentalLyrics
+                ? InstrumentalLyricStage(
+                    playing: state.playing,
+                    compact: embedded,
+                  )
+                : state.lyrics.isEmpty
+                ? const Center(child: Text('暂未找到歌词，可从右上角选择其他匹配'))
+                : ListView.builder(
+                    controller: controller,
+                    // Keeping five screens of animated lyric rows alive was
+                    // expensive on older GPUs. A little over one screen still
+                    // makes fast scrolling feel immediate without heating the
+                    // device through off-screen karaoke repaints.
+                    cacheExtent: MediaQuery.sizeOf(context).height * 1.35,
+                    padding: EdgeInsets.fromLTRB(
+                      embedded ? 32 : 28,
+                      lyricsListTopPadding,
+                      embedded ? 36 : 28,
+                      (embedded ? 160 : 240) + systemPadding.bottom,
+                    ),
+                    itemCount: state.lyrics.length,
+                    itemBuilder: (context, index) {
+                      final line = state.lyrics[index];
+                      final lineDurationMs = math.max(
+                        1,
+                        (line.effectiveEnd - line.start).inMilliseconds,
+                      );
+                      final cadenceMs = index + 1 < state.lyrics.length
+                          ? math.max(
+                              1,
+                              (state.lyrics[index + 1].start - line.start)
+                                  .inMilliseconds,
+                            )
+                          : lineDurationMs;
+                      final isLineOnly =
+                          line.words.isEmpty || !state.karaokeLyrics;
+                      final scaleDuration = Duration(
+                        milliseconds: isLineOnly
+                            ? (cadenceMs * .24).round().clamp(190, 280)
+                            : (cadenceMs * .32).round().clamp(260, 400),
+                      );
+                      const scaleCurve = Cubic(.22, .68, .18, 1);
+                      final overlappingActive = _isOverlappingVocalLine(
+                        line,
+                        index,
+                        active,
+                        lyricPosition,
+                      );
+                      final selected =
+                          overlappingActive ||
+                          (index == active &&
+                              lyricPosition >= line.start &&
+                              (!line.isInterlude || lyricPosition < line.end));
+                      final completed =
+                          !line.isInterlude &&
+                          !selected &&
+                          (lyricPosition >= line.effectiveEnd ||
+                              (active >= 0 && index < active));
+                      final adjacent =
+                          active >= 0 && (index - active).abs() == 1;
+                      final wordTracking =
+                          selected ||
+                          adjacent ||
+                          (!line.isInterlude &&
+                              lyricPosition >= line.start &&
+                              lyricPosition <=
+                                  line.effectiveEnd +
+                                      const Duration(milliseconds: 500));
+                      // Dense lyrics enter quickly enough to keep up, while
+                      // long phrases retain a calm transition. The incoming
+                      // row is deliberately a little faster than the row
+                      // being released.
+                      final enterMs = (cadenceMs * .20).round().clamp(75, 245);
+                      final exitMs = (cadenceMs * .29).round().clamp(120, 360);
+                      final opacityDuration = Duration(
+                        milliseconds: (cadenceMs * .28).round().clamp(220, 360),
+                      );
+                      final lineAccent = albumLyricRoleColor(
+                        state.coverPalette,
+                        isDark,
+                        line.alignRight ? 1 : 0,
+                      );
+                      final harmonyAccent = albumLyricRoleColor(
+                        state.coverPalette,
+                        isDark,
+                        2,
+                      );
+                      final rowOpacity = selected
+                          ? 1.0
+                          : index == active - 1
+                          ? .94
+                          : index == active + 1
+                          ? .76
+                          : completed
+                          ? .86
+                          : .56;
+                      final isGlowWhite =
+                          state.lyricHighlightStyle ==
+                          LyricHighlightStyle.glowWhite;
+                      final selectedColor = isGlowWhite
+                          ? (isDark ? Colors.white : const Color(0xff121216))
+                          : lineAccent;
+                      final unselectedColor = isGlowWhite
+                          ? (isDark
+                                ? Colors.white.withValues(alpha: .36)
+                                : const Color(
+                                    0xff121216,
+                                  ).withValues(alpha: .38))
+                          : lyricInk;
+                      final targetLineStyle =
+                          (Theme.of(context).textTheme.titleLarge ??
+                                  const TextStyle(fontSize: 22))
+                              .copyWith(
+                                fontWeight: selected
+                                    ? MelodyScope.of(context).emphasisWeight
+                                    : MelodyScope.of(context).normalWeight,
+                                color: selected || completed
+                                    ? selectedColor
+                                    : unselectedColor,
+                                shadows: selected && isDark
+                                    ? [
+                                        Shadow(
+                                          color:
+                                              (isGlowWhite
+                                                      ? Colors.white
+                                                      : lineAccent)
+                                                  .withValues(
+                                                    alpha: isGlowWhite
+                                                        ? .75
+                                                        : .40,
+                                                  ),
+                                          blurRadius: 16,
                                         ),
-                                  ),
-                                  child: AnimatedOpacity(
-                                    duration: opacityDuration,
-                                    curve: Curves.easeOutCubic,
-                                    opacity: rowOpacity,
-                                    child: Column(
-                                      crossAxisAlignment: line.alignRight
-                                          ? CrossAxisAlignment.end
-                                          : CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        if (line.isInterlude)
-                                          InterludeWait(
-                                            active: selected,
-                                            playing: state.playing,
-                                          )
-                                        else if (line.words.isNotEmpty &&
-                                            state.karaokeLyrics &&
-                                            (!state.lyricLazyKaraokeMount ||
-                                                selected ||
-                                                adjacent))
-                                          KaraokeWords(
-                                            words: line.words,
-                                            positionListenable: lyricClock,
-                                            tracking: selected,
-                                            alignment: line.alignRight
-                                                ? WrapAlignment.end
-                                                : WrapAlignment.start,
-                                            accentColor: lineAccent,
-                                            inkColor: lyricInk,
-                                          )
-                                        else
-                                          TweenAnimationBuilder<TextStyle>(
-                                            tween: TextStyleTween(
-                                              begin: targetLineStyle,
-                                              end: targetLineStyle,
-                                            ),
-                                            duration: scaleDuration,
-                                            curve: scaleCurve,
-                                            builder:
-                                                (context, animatedStyle, _) =>
-                                                    Text(
-                                                      line.text,
-                                                      textAlign: line.alignRight
-                                                          ? TextAlign.right
-                                                          : TextAlign.left,
-                                                      style: animatedStyle,
-                                                    ),
+                                        Shadow(
+                                          color: lineAccent.withValues(
+                                            alpha: isGlowWhite ? .45 : .25,
                                           ),
-                                        if (!line.isInterlude &&
-                                            line.backgroundText != null &&
-                                            line.backgroundText!.isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 4,
+                                          blurRadius: 28,
+                                        ),
+                                      ]
+                                    : const [],
+                                height: 1.25,
+                              );
+                      return Container(
+                        key: lyricItemKey(state.current.id, line, index),
+                        constraints: BoxConstraints(
+                          minHeight: line.isInterlude
+                              ? 0
+                              : line.text.isEmpty
+                              ? 62
+                              : 94,
+                        ),
+                        // Reserve space on the side the active scale grows
+                        // toward. The animation remains unchanged while its
+                        // painted bounds stay inside the screen.
+                        padding: EdgeInsets.only(
+                          top: line.isInterlude ? 0 : 10,
+                          bottom: line.isInterlude ? 0 : 10,
+                          left: line.alignRight ? 36 : 0,
+                          right: line.alignRight ? 0 : 36,
+                        ),
+                        child: line.isInterlude
+                            ? _LyricLineSpringShift(
+                                motion: lineMotion,
+                                index: index,
+                                scrollListenable: controller,
+                                edgeBlurEnabled: state.lyricBlur,
+                                topClearStart: lyricsViewportTop + 68,
+                                topFadeSpan: 96,
+                                bottomClearEnd:
+                                    MediaQuery.sizeOf(context).height -
+                                    (((embedded || !dockVisible) ? 96 : 168) +
+                                        systemPadding.bottom),
+                                bottomFadeSpan: 120,
+                                child: AnimatedSize(
+                                  duration: const Duration(milliseconds: 420),
+                                  curve: const Cubic(.2, 0, 0, 1),
+                                  alignment: Alignment.centerLeft,
+                                  child: selected
+                                      ? Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 18,
+                                          ),
+                                          child: AnimatedOpacity(
+                                            duration: const Duration(
+                                              milliseconds: 280,
                                             ),
-                                            child:
-                                                line
-                                                        .backgroundWords
-                                                        .isNotEmpty &&
+                                            curve: Curves.easeOutCubic,
+                                            opacity: 1,
+                                            child: InterludeWait(
+                                              active: true,
+                                              playing: state.playing,
+                                              start: line.start,
+                                              end: line.end,
+                                              positionListenable: lyricClock,
+                                              colors: state.coverPalette,
+                                            ),
+                                          ),
+                                        )
+                                      : const SizedBox(
+                                          width: double.infinity,
+                                          height: 0,
+                                        ),
+                                ),
+                              )
+                            : _LyricLineSpringShift(
+                                motion: lineMotion,
+                                index: index,
+                                scrollListenable: controller,
+                                edgeBlurEnabled: state.lyricBlur,
+                                topClearStart: lyricsViewportTop + 68,
+                                topFadeSpan: 96,
+                                bottomClearEnd:
+                                    MediaQuery.sizeOf(context).height -
+                                    (((embedded || !dockVisible) ? 96 : 168) +
+                                        systemPadding.bottom),
+                                bottomFadeSpan: 120,
+                                child: _LyricSpringPulse(
+                                  active: selected,
+                                  enterDuration: Duration(
+                                    milliseconds: enterMs,
+                                  ),
+                                  exitDuration: Duration(milliseconds: exitMs),
+                                  child: AnimatedScale(
+                                    scale: selected
+                                        ? 1.10
+                                        : index == active - 1
+                                        ? .90
+                                        : adjacent
+                                        ? .84
+                                        : .75,
+                                    alignment: line.alignRight
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    duration: scaleDuration,
+                                    curve: scaleCurve,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(18),
+                                      onTap: () => state.seek(
+                                        line.start +
+                                            Duration(
+                                              milliseconds: state.lyricDelayMs,
+                                            ),
+                                      ),
+                                      child: AnimatedOpacity(
+                                        duration: opacityDuration,
+                                        curve: Curves.easeOutCubic,
+                                        opacity: rowOpacity,
+                                        child: Column(
+                                          crossAxisAlignment: line.alignRight
+                                              ? CrossAxisAlignment.end
+                                              : CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                            children: [
+                                              if (line.text.isNotEmpty)
+                                                if (line.words.isNotEmpty &&
                                                     state.karaokeLyrics &&
                                                     (!state.lyricLazyKaraokeMount ||
-                                                        selected ||
-                                                        adjacent)
-                                                ? KaraokeWords(
-                                                    words: line.backgroundWords,
-                                                    positionListenable:
-                                                        lyricClock,
-                                                    tracking: selected,
+                                                        wordTracking))
+                                                  KaraokeWords(
+                                                    words: line.words,
+                                                    positionListenable: lyricClock,
+                                                    tracking: wordTracking,
                                                     alignment: line.alignRight
                                                         ? WrapAlignment.end
                                                         : WrapAlignment.start,
-                                                    runSpacing: 2,
-                                                    background: true,
-                                                    accentColor: harmonyAccent,
+                                                    accentColor: lineAccent,
                                                     inkColor: lyricInk,
+                                                    highlightStyle:
+                                                        state.lyricHighlightStyle,
+                                                    showRuby: state.showRuby,
                                                   )
-                                                : Text(
-                                                    line.backgroundText!,
-                                                    textAlign: line.alignRight
-                                                        ? TextAlign.right
-                                                        : TextAlign.left,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .titleMedium
-                                                        ?.copyWith(
-                                                          color:
-                                                              (selected ||
-                                                                          completed
-                                                                      ? harmonyAccent
-                                                                      : lyricInk)
-                                                                  .withValues(
-                                                                    alpha: .82,
-                                                                  ),
-                                                          fontWeight:
-                                                              MelodyScope.of(
-                                                                context,
-                                                              ).normalWeight,
-                                                        ),
-                                                  ),
-                                          ),
-                                        if (!line.isInterlude &&
-                                            state.showTranslation &&
-                                            line.translation != null)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 5,
-                                            ),
-                                            child: Text(
-                                              line.translation!,
-                                              textAlign: line.alignRight
-                                                  ? TextAlign.right
-                                                  : TextAlign.left,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodyMedium
-                                                  ?.copyWith(
-                                                    color: lyricInk.withValues(
-                                                      alpha: .80,
+                                                else
+                                                  TweenAnimationBuilder<Color?>(
+                                                    tween: ColorTween(
+                                                      begin:
+                                                          selected || completed
+                                                          ? selectedColor
+                                                          : unselectedColor,
+                                                      end: selected || completed
+                                                          ? selectedColor
+                                                          : unselectedColor,
                                                     ),
+                                                    duration: Duration(
+                                                      milliseconds: selected
+                                                          ? 170
+                                                          : 210,
+                                                    ),
+                                                    curve: Curves.easeOutCubic,
+                                                    builder:
+                                                        (
+                                                          context,
+                                                          animatedColor,
+                                                          _,
+                                                        ) {
+                                                          final animatedStyle =
+                                                              targetLineStyle
+                                                                  .copyWith(
+                                                                    color:
+                                                                        animatedColor ??
+                                                                        targetLineStyle
+                                                                            .color,
+                                                                    shadows:
+                                                                        selected &&
+                                                                            isDark
+                                                                        ? [
+                                                                            Shadow(
+                                                                              color:
+                                                                                  (isGlowWhite
+                                                                                          ? Colors.white
+                                                                                          : lineAccent)
+                                                                                      .withValues(
+                                                                                        alpha: isGlowWhite
+                                                                                            ? .65
+                                                                                            : .36,
+                                                                                      ),
+                                                                              blurRadius: 12,
+                                                                            ),
+                                                                            Shadow(
+                                                                              color: lineAccent.withValues(
+                                                                                alpha: isGlowWhite
+                                                                                    ? .38
+                                                                                    : .22,
+                                                                              ),
+                                                                              blurRadius: 20,
+                                                                            ),
+                                                                          ]
+                                                                        : const [],
+                                                                  );
+                                                          return state.showRuby &&
+                                                                  (line.words.any(
+                                                                        (
+                                                                          word,
+                                                                        ) => word
+                                                                            .ruby
+                                                                            .isNotEmpty,
+                                                                      ) ||
+                                                                      line
+                                                                          .ruby
+                                                                          .isNotEmpty)
+                                                              ? _StaticRubyWords(
+                                                                  words: line
+                                                                      .words,
+                                                                  fallbackText:
+                                                                      line.text,
+                                                                  fallbackRuby:
+                                                                      line.ruby,
+                                                                  style:
+                                                                      animatedStyle,
+                                                                  rubyWeight:
+                                                                      MelodyScope.of(
+                                                                        context,
+                                                                      ).normalWeight,
+                                                                  alignment:
+                                                                      line.alignRight
+                                                                      ? WrapAlignment
+                                                                            .end
+                                                                      : WrapAlignment
+                                                                            .start,
+                                                                )
+                                                              : Text(
+                                                                  line.text,
+                                                                  textAlign:
+                                                                      line.alignRight
+                                                                      ? TextAlign
+                                                                            .right
+                                                                      : TextAlign
+                                                                            .left,
+                                                                  style:
+                                                                      animatedStyle,
+                                                                );
+                                                        },
                                                   ),
-                                            ),
-                                          ),
-                                      ],
+                                              if (!line.isInterlude &&
+                                                  line.backgroundText != null &&
+                                                  line.backgroundText!.isNotEmpty)
+                                                Padding(
+                                                  padding: EdgeInsets.only(
+                                                    top: line.text.isEmpty ? 0 : 4,
+                                                  ),
+                                                  child:
+                                                      line
+                                                              .backgroundWords
+                                                              .isNotEmpty &&
+                                                          state.karaokeLyrics &&
+                                                          (!state.lyricLazyKaraokeMount ||
+                                                              wordTracking)
+                                                      ? KaraokeWords(
+                                                          words: line
+                                                              .backgroundWords,
+                                                          positionListenable:
+                                                              lyricClock,
+                                                          tracking: wordTracking,
+                                                          alignment:
+                                                              line.alignRight
+                                                              ? WrapAlignment.end
+                                                              : WrapAlignment
+                                                                    .start,
+                                                          runSpacing: 2,
+                                                          background: true,
+                                                          accentColor:
+                                                              harmonyAccent,
+                                                          inkColor: lyricInk,
+                                                          highlightStyle: state
+                                                              .lyricHighlightStyle,
+                                                          showRuby: state.showRuby,
+                                                        )
+                                                      : () {
+                                                          final bgStyle = Theme.of(
+                                                            context,
+                                                          ).textTheme.titleMedium
+                                                              ?.copyWith(
+                                                                color:
+                                                                    (selected ||
+                                                                            completed
+                                                                        ? harmonyAccent
+                                                                        : lyricInk)
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              .82,
+                                                                        ),
+                                                                fontWeight:
+                                                                    MelodyScope.of(
+                                                                      context,
+                                                                    ).normalWeight,
+                                                              );
+                                                          if (state.showRuby &&
+                                                              (line.backgroundWords
+                                                                      .any(
+                                                                        (word) =>
+                                                                            word
+                                                                                .ruby
+                                                                                .isNotEmpty,
+                                                                      ) ||
+                                                                  line
+                                                                      .backgroundRuby
+                                                                      .isNotEmpty)) {
+                                                            return _StaticRubyWords(
+                                                              words: line
+                                                                  .backgroundWords,
+                                                              fallbackText: line
+                                                                  .backgroundText,
+                                                              fallbackRuby: line
+                                                                  .backgroundRuby,
+                                                              style:
+                                                                  bgStyle ??
+                                                                  const TextStyle(),
+                                                              rubyWeight:
+                                                                  MelodyScope.of(
+                                                                    context,
+                                                                  ).normalWeight,
+                                                              alignment:
+                                                                  line.alignRight
+                                                                  ? WrapAlignment
+                                                                        .end
+                                                                  : WrapAlignment
+                                                                        .start,
+                                                              background: true,
+                                                            );
+                                                          }
+                                                          return Text(
+                                                            line.backgroundText!,
+                                                            textAlign:
+                                                                line.alignRight
+                                                                ? TextAlign.right
+                                                                : TextAlign.left,
+                                                            style: bgStyle,
+                                                          );
+                                                        }(),
+                                                ),
+                                            if (!line.isInterlude &&
+                                                state.showTranslation &&
+                                                line.translation != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 5,
+                                                ),
+                                                child: Text(
+                                                  line.translation!,
+                                                  textAlign: line.alignRight
+                                                      ? TextAlign.right
+                                                      : TextAlign.left,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodyMedium
+                                                      ?.copyWith(
+                                                        color: lyricInk
+                                                            .withValues(
+                                                              alpha: .80,
+                                                            ),
+                                                      ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
+                      );
+                    },
+                  ),
           ),
+        ),
+        if (!embedded) ...[
           Positioned(
             top: 0,
             left: 0,
@@ -7923,60 +7805,60 @@ class _LyricsScreenState extends State<LyricsScreen>
               ),
             ),
           ),
-          Positioned(
-            right: 20,
-            bottom: 92 + systemPadding.bottom,
-            child: IgnorePointer(
-              ignoring: !(showLocateButton && state.lyrics.isNotEmpty),
-              child: AnimatedScale(
-                scale: showLocateButton && state.lyrics.isNotEmpty ? 1 : .88,
-                duration: const Duration(milliseconds: 220),
+        ],
+        Positioned(
+          right: 20,
+          bottom: (embedded ? 20 : 92) + systemPadding.bottom,
+          child: IgnorePointer(
+            ignoring: !(showLocateButton && state.lyrics.isNotEmpty),
+            child: AnimatedScale(
+              scale: showLocateButton && state.lyrics.isNotEmpty ? 1 : .88,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: AnimatedOpacity(
+                opacity: showLocateButton && state.lyrics.isNotEmpty ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
-                child: AnimatedOpacity(
-                  opacity: showLocateButton && state.lyrics.isNotEmpty ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  child: _GlassSurface(
-                    enabled:
-                        state.lyricBlur &&
-                        showLocateButton &&
-                        state.lyrics.isNotEmpty,
-                    borderRadius: BorderRadius.circular(16),
-                    blurSigma: state.efficientRendering ? 10 : 16,
-                    child: Material(
-                      color: Color.lerp(
-                        isDark ? Colors.black : Colors.white,
-                        lyricInk,
-                        .12,
-                      )!.withValues(alpha: isDark ? .42 : .52),
-                      elevation: 0,
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: lyricInk.withValues(alpha: isDark ? .18 : .24),
-                        ),
+                child: _GlassSurface(
+                  enabled:
+                      state.lyricBlur &&
+                      showLocateButton &&
+                      state.lyrics.isNotEmpty,
+                  borderRadius: BorderRadius.circular(16),
+                  blurSigma: state.efficientRendering ? 10 : 16,
+                  child: Material(
+                    color: Color.lerp(
+                      isDark ? Colors.black : Colors.white,
+                      lyricInk,
+                      .12,
+                    )!.withValues(alpha: isDark ? .42 : .52),
+                    elevation: 0,
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: lyricInk.withValues(alpha: isDark ? .18 : .24),
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () {
-                          resumeTimer?.cancel();
-                          setState(() {
-                            userScrolling = false;
-                            showLocateButton = false;
-                            userDragOffset = 0;
-                            lastIndex = -1;
-                          });
-                        },
-                        child: Tooltip(
-                          message: '回到当前歌词',
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Center(
-                              child: Icon(
-                                Icons.my_location_rounded,
-                                size: 20,
-                                color: lyricInk,
-                              ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        resumeTimer?.cancel();
+                        setState(() {
+                          userScrolling = false;
+                          showLocateButton = false;
+                          userDragOffset = 0;
+                          lastIndex = -1;
+                        });
+                      },
+                      child: Tooltip(
+                        message: '回到当前歌词',
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                            child: Icon(
+                              Icons.my_location_rounded,
+                              size: 20,
+                              color: lyricInk,
                             ),
                           ),
                         ),
@@ -7987,8 +7869,82 @@ class _LyricsScreenState extends State<LyricsScreen>
               ),
             ),
           ),
+        ),
+      ],
+    );
+    if (embedded) return body;
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        // Let the album-derived lyric background continue behind the status
+        // bar and toolbar. A translucent vertical scrim keeps the title
+        // readable without introducing the hard colour seam of an opaque bar.
+        backgroundColor: Colors.transparent,
+        foregroundColor: lyricInk,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        ),
+        title: Column(
+          children: [
+            Text(
+              state.current.title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: MelodyScope.of(context).emphasisWeight,
+                color: lyricInk,
+              ),
+            ),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _triggerArtistSearchFromPlayer(
+                context,
+                state,
+                state.current.artist,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        state.current.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: lyricInk.withValues(alpha: .72)),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 14,
+                      color: lyricInk.withValues(alpha: .65),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            onPressed: () => _lyricPickerSheet(context),
+            tooltip: '选择歌词',
+            color: lyricInk,
+            icon: const Icon(Icons.tune_rounded),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
+      body: body,
     );
   }
 }
@@ -8130,6 +8086,233 @@ class _LyricSpringPulseState extends State<_LyricSpringPulse>
   );
 }
 
+TextStyle _rubyTextStyleForBase(
+  TextStyle baseStyle, {
+  required FontWeight rubyWeight,
+  required bool background,
+  double opacityMultiplier = 0.88,
+}) {
+  final baseSize = baseStyle.fontSize ?? (background ? 16.0 : 22.0);
+  final rubySize = (baseSize * 0.45).clamp(9.5, 13.5);
+  final baseColor = baseStyle.color ?? Colors.white;
+  return baseStyle.copyWith(
+    fontSize: rubySize,
+    height: 1.05,
+    fontWeight: rubyWeight,
+    color: baseColor.withValues(alpha: (baseColor.a * opacityMultiplier).clamp(0.0, 1.0)),
+    shadows: const [],
+  );
+}
+
+Widget _buildRubyWordSegments({
+  required String text,
+  required List<LyricRubySpan> ruby,
+  required TextStyle baseStyle,
+  required TextStyle rubyStyle,
+}) {
+  final spans =
+      ruby
+          .where((span) => span.text.trim().isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.startIndex.compareTo(b.startIndex));
+  if (spans.isEmpty) {
+    return Text(text, style: baseStyle);
+  }
+  final first = spans.first;
+  final firstStart = first.startIndex.clamp(0, text.length);
+  final firstEnd = (first.endIndex ?? text.length).clamp(firstStart, text.length);
+  if (spans.length == 1 && firstStart == 0 && firstEnd == text.length) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(1, 0, 1, 2),
+          child: Text(first.text, style: rubyStyle),
+        ),
+        Text(text, style: baseStyle),
+      ],
+    );
+  }
+  final children = <Widget>[];
+  var cursor = 0;
+  for (final span in spans) {
+    final start = span.startIndex.clamp(cursor, text.length);
+    final end = (span.endIndex ?? text.length).clamp(start, text.length);
+    if (start > cursor) {
+      children.add(Text(text.substring(cursor, start), style: baseStyle));
+    }
+    if (end > start) {
+      children.add(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(1, 0, 1, 2),
+              child: Text(span.text, style: rubyStyle),
+            ),
+            Text(text.substring(start, end), style: baseStyle),
+          ],
+        ),
+      );
+    }
+    cursor = end;
+  }
+  if (cursor < text.length) {
+    children.add(Text(text.substring(cursor), style: baseStyle));
+  }
+  if (children.length == 1) return children.first;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: children,
+  );
+}
+
+class _StaticRubyWords extends StatelessWidget {
+  const _StaticRubyWords({
+    required this.words,
+    required this.style,
+    required this.rubyWeight,
+    required this.alignment,
+    this.background = false,
+    this.fallbackText,
+    this.fallbackRuby = const [],
+  });
+
+  final List<LyricWord> words;
+  final TextStyle style;
+  final FontWeight rubyWeight;
+  final WrapAlignment alignment;
+  final bool background;
+  final String? fallbackText;
+  final List<LyricRubySpan> fallbackRuby;
+
+  static void _appendWrapPlain(
+    List<Widget> children,
+    String segment,
+    TextStyle baseStyle,
+  ) {
+    if (segment.isEmpty) return;
+    var cursor = 0;
+    while (cursor < segment.length) {
+      final spaceIdx = segment.indexOf(' ', cursor);
+      if (spaceIdx < 0) {
+        final tail = segment.substring(cursor);
+        for (final rune in tail.runes) {
+          children.add(Text(String.fromCharCode(rune), style: baseStyle));
+        }
+        break;
+      }
+      if (spaceIdx > cursor) {
+        final chunk = segment.substring(cursor, spaceIdx);
+        for (final rune in chunk.runes) {
+          children.add(Text(String.fromCharCode(rune), style: baseStyle));
+        }
+      }
+      children.add(Text(' ', style: baseStyle));
+      cursor = spaceIdx + 1;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = style.copyWith(height: 1.25);
+    final rubyStyle = _rubyTextStyleForBase(
+      baseStyle,
+      rubyWeight: rubyWeight,
+      background: background,
+    );
+    final children = <Widget>[];
+    if (words.isEmpty && fallbackText != null && fallbackRuby.isNotEmpty) {
+      final text = fallbackText!;
+      final spans =
+          fallbackRuby
+              .where((span) => span.text.trim().isNotEmpty)
+              .toList()
+            ..sort((a, b) => a.startIndex.compareTo(b.startIndex));
+      var cursor = 0;
+      for (final span in spans) {
+        final start = span.startIndex.clamp(cursor, text.length);
+        final end = (span.endIndex ?? text.length).clamp(start, text.length);
+        if (start > cursor) {
+          _appendWrapPlain(children, text.substring(cursor, start), baseStyle);
+        }
+        if (end > start) {
+          children.add(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(1, 0, 1, 2),
+                  child: Text(span.text, style: rubyStyle),
+                ),
+                Text(text.substring(start, end), style: baseStyle),
+              ],
+            ),
+          );
+        }
+        cursor = end;
+      }
+      if (cursor < text.length) {
+        _appendWrapPlain(children, text.substring(cursor), baseStyle);
+      }
+    } else {
+      for (var i = 0; i < words.length;) {
+        final word = words[i];
+        final compound = word.ruby.cast<LyricRubySpan?>().firstWhere(
+          (span) => span != null && span.wordSpan > 1 && span.text.trim().isNotEmpty,
+          orElse: () => null,
+        );
+        if (compound != null && i + 1 < words.length) {
+          final spanCount = compound.wordSpan.clamp(1, words.length - i);
+          final groupText = words
+              .sublist(i, i + spanCount)
+              .map((item) => item.text)
+              .join();
+          children.add(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(1, 0, 1, 2),
+                  child: Text(compound.text, style: rubyStyle),
+                ),
+                Text(groupText, style: baseStyle),
+              ],
+            ),
+          );
+          i += spanCount;
+          continue;
+        }
+        if (word.ruby.isNotEmpty) {
+          children.add(
+            _buildRubyWordSegments(
+              text: word.text,
+              ruby: word.ruby,
+              baseStyle: baseStyle,
+              rubyStyle: rubyStyle,
+            ),
+          );
+        } else {
+          children.add(Text(word.text, style: baseStyle));
+        }
+        i++;
+      }
+    }
+    return Wrap(
+      clipBehavior: Clip.none,
+      alignment: alignment,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      runSpacing: background ? 4 : 6,
+      children: children,
+    );
+  }
+}
+
 class KaraokeWords extends StatelessWidget {
   const KaraokeWords({
     super.key,
@@ -8140,7 +8323,9 @@ class KaraokeWords extends StatelessWidget {
     this.tracking = true,
     this.accentColor,
     this.inkColor,
+    this.highlightStyle = LyricHighlightStyle.albumAdaptive,
     this.runSpacing = 3,
+    this.showRuby = false,
   });
   final List<LyricWord> words;
   final ValueListenable<Duration> positionListenable;
@@ -8149,25 +8334,290 @@ class KaraokeWords extends StatelessWidget {
   final bool tracking;
   final Color? accentColor;
   final Color? inkColor;
+  final LyricHighlightStyle highlightStyle;
   final double runSpacing;
+  final bool showRuby;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    clipBehavior: Clip.none,
-    runSpacing: runSpacing,
-    alignment: alignment,
-    children: words
-        .map(
-          (word) => _KaraokeWordFrame(
-            word: word,
-            positionListenable: positionListenable,
-            tracking: tracking,
-            background: background,
-            accentColor: accentColor,
-            inkColor: inkColor,
-          ),
-        )
-        .toList(growable: false),
+  Widget build(BuildContext context) {
+    final hasRuby = showRuby && words.any((word) => word.ruby.isNotEmpty);
+    final children = <Widget>[];
+    for (var i = 0; i < words.length;) {
+      final word = words[i];
+      if (hasRuby) {
+        final compound = word.ruby.cast<LyricRubySpan?>().firstWhere(
+          (span) =>
+              span != null && span.wordSpan > 1 && span.text.trim().isNotEmpty,
+          orElse: () => null,
+        );
+        if (compound != null && i + 1 < words.length) {
+          final spanCount = compound.wordSpan.clamp(1, words.length - i);
+          children.add(
+            _CompoundRubyWordGroup(
+              span: compound,
+              words: words.sublist(i, i + spanCount),
+              positionListenable: positionListenable,
+              tracking: tracking,
+              background: background,
+              accentColor: accentColor,
+              inkColor: inkColor,
+              highlightStyle: highlightStyle,
+            ),
+          );
+          i += spanCount;
+          continue;
+        }
+      }
+      children.add(
+        _KaraokeWordFrame(
+          word: word,
+          positionListenable: positionListenable,
+          tracking: tracking,
+          background: background,
+          accentColor: accentColor,
+          inkColor: inkColor,
+          highlightStyle: highlightStyle,
+          showRuby: hasRuby,
+        ),
+      );
+      i++;
+    }
+    return Wrap(
+      clipBehavior: Clip.none,
+      runSpacing: hasRuby ? (background ? 4 : 6) : runSpacing,
+      alignment: alignment,
+      crossAxisAlignment:
+          hasRuby ? WrapCrossAlignment.end : WrapCrossAlignment.start,
+      children: children,
+    );
+  }
+}
+
+class _CompoundRubyWordGroup extends StatefulWidget {
+  const _CompoundRubyWordGroup({
+    required this.span,
+    required this.words,
+    required this.positionListenable,
+    required this.tracking,
+    required this.background,
+    required this.accentColor,
+    required this.inkColor,
+    required this.highlightStyle,
+  });
+
+  final LyricRubySpan span;
+  final List<LyricWord> words;
+  final ValueListenable<Duration> positionListenable;
+  final bool tracking;
+  final bool background;
+  final Color? accentColor;
+  final Color? inkColor;
+  final LyricHighlightStyle highlightStyle;
+
+  @override
+  State<_CompoundRubyWordGroup> createState() => _CompoundRubyWordGroupState();
+}
+
+class _CompoundRubyWordGroupState extends State<_CompoundRubyWordGroup> {
+  bool lit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.tracking) {
+      widget.positionListenable.addListener(_syncPhase);
+    }
+    _syncPhase(notify: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CompoundRubyWordGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.positionListenable != widget.positionListenable ||
+        oldWidget.tracking != widget.tracking) {
+      if (oldWidget.tracking) {
+        oldWidget.positionListenable.removeListener(_syncPhase);
+      }
+      if (widget.tracking) {
+        widget.positionListenable.addListener(_syncPhase);
+      }
+    }
+    _syncPhase(notify: false);
+  }
+
+  void _syncPhase({bool notify = true}) {
+    final start = (widget.span.start ?? widget.words.first.start).inMilliseconds;
+    final nextLit = widget.positionListenable.value.inMilliseconds >= start;
+    if (nextLit == lit) return;
+    if (notify && mounted) {
+      setState(() => lit = nextLit);
+    } else {
+      lit = nextLit;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.tracking) {
+      widget.positionListenable.removeListener(_syncPhase);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    final isGlowWhite = widget.highlightStyle == LyricHighlightStyle.glowWhite;
+    final accent =
+        widget.accentColor ??
+        (widget.background ? scheme.tertiary : scheme.primary);
+    final ink = widget.inkColor ?? scheme.onSurface;
+    final playedColor = isGlowWhite
+        ? (isDark ? Colors.white : const Color(0xff121216))
+        : accent;
+    final unplayedColor = isGlowWhite
+        ? (isDark
+              ? Colors.white.withValues(alpha: widget.background ? .28 : .36)
+              : const Color(
+                  0xff121216,
+                ).withValues(alpha: widget.background ? .32 : .38))
+        : ink.withValues(alpha: widget.background ? .42 : .50);
+    final baseStyle =
+        (widget.background
+                ? Theme.of(context).textTheme.titleMedium
+                : Theme.of(context).textTheme.titleLarge)!
+            .copyWith(
+              height: 1.25,
+              color: lit ? playedColor : unplayedColor,
+            );
+    final rubyStyle = _rubyTextStyleForBase(
+      baseStyle,
+      rubyWeight: MelodyScope.of(context).normalWeight,
+      background: widget.background,
+      opacityMultiplier: lit ? .92 : .88,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(1, 0, 1, 3),
+          child: Text(widget.span.text, style: rubyStyle),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: widget.words
+              .map(
+                (word) => _KaraokeWordFrame(
+                  word: word,
+                  positionListenable: widget.positionListenable,
+                  tracking: widget.tracking,
+                  background: widget.background,
+                  accentColor: widget.accentColor,
+                  inkColor: widget.inkColor,
+                  highlightStyle: widget.highlightStyle,
+                  showRuby: false,
+                ),
+              )
+              .toList(growable: false),
+        ),
+      ],
+    );
+  }
+}
+
+/// Computes the vertical float translation for a karaoke word at [position].
+/// Rise speed, hold span, descend speed, and peak amplitude scale dynamically
+/// with the word's pronunciation duration (`end - start`) so long sustained
+/// syllables glide up and settle back down gradually while short syllables move
+/// briskly.
+double lyricWordFloatOffset(
+  Duration position,
+  LyricWord word, {
+  bool background = false,
+}) {
+  final startMs = word.start.inMilliseconds;
+  final endMs = word.end.inMilliseconds;
+  final durMs = endMs - startMs;
+  if (durMs <= 0) return 0;
+  final elapsedMs = position.inMilliseconds - startMs;
+  if (elapsedMs <= 0) return 0;
+
+  final dur = durMs.toDouble();
+  final durationFactor = ((dur - 140.0) / 1400.0).clamp(0.0, 1.0);
+  final maxLift =
+      (background ? 1.5 : 2.0) + durationFactor * (background ? 0.8 : 1.1);
+  final riseMs = (dur * 0.48).clamp(110.0, 1300.0);
+  final fallMs = (dur * 0.62).clamp(170.0, 1550.0);
+  final tailMs = (240.0 - dur * 0.08).clamp(110.0, 220.0);
+  final finishMs = math.max(riseMs + fallMs + 20.0, dur + tailMs);
+  if (elapsedMs >= finishMs) return 0;
+
+  final fallStartMs = finishMs - fallMs;
+  final double progress;
+  if (elapsedMs < riseMs) {
+    final u = (elapsedMs / riseMs).clamp(0.0, 1.0);
+    progress = 0.5 * (1.0 - math.cos(u * math.pi));
+  } else if (elapsedMs <= fallStartMs) {
+    progress = 1.0;
+  } else {
+    final v = ((elapsedMs - fallStartMs) / fallMs).clamp(0.0, 1.0);
+    progress = 0.5 * (1.0 + math.cos(v * math.pi));
+  }
+  return -maxLift * progress;
+}
+
+/// Returns the 0..1 color highlight progress for [word] at [position],
+/// easing in along the same cosine rise curve as [lyricWordFloatOffset].
+double lyricWordColorProgress(Duration position, LyricWord word) {
+  final startMs = word.start.inMilliseconds;
+  final endMs = word.end.inMilliseconds;
+  final durMs = endMs - startMs;
+  if (durMs <= 0) return position.inMilliseconds >= startMs ? 1.0 : 0.0;
+  final elapsedMs = position.inMilliseconds - startMs;
+  if (elapsedMs <= 0) return 0.0;
+  if (elapsedMs >= durMs) return 1.0;
+  final dur = durMs.toDouble();
+  final riseMs = (dur * 0.48).clamp(110.0, 1300.0);
+  final u = (elapsedMs / math.min(riseMs, dur)).clamp(0.0, 1.0);
+  return 0.5 * (1.0 - math.cos(u * math.pi));
+}
+
+final _karaokeLatinLetterPattern = RegExp(r'[A-Za-z\u00C0-\u024F]');
+final _karaokeCjkOrKanaPattern = RegExp(
+  r'[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]',
+);
+
+/// Returns true when [text] is a multi-letter Latin/English word that should
+/// animate smoothly letter-by-letter instead of as a single block.
+bool isKaraokeLatinWord(String text) {
+  if (_karaokeCjkOrKanaPattern.hasMatch(text)) return false;
+  return _karaokeLatinLetterPattern.allMatches(text).length >= 2;
+}
+
+/// Computes the staggered (start, end) window for the [letterIndex]-th
+/// non-whitespace character in a [letterCount]-character Latin word.
+({Duration start, Duration end}) karaokeLetterWindow(
+  LyricWord word,
+  int letterIndex,
+  int letterCount,
+) {
+  final startMs = word.start.inMilliseconds;
+  final durMs = math.max(1, word.end.inMilliseconds - startMs);
+  if (letterCount <= 1) return (start: word.start, end: word.end);
+  final denom = letterCount + 0.6;
+  final startFrac = (letterIndex / denom).clamp(0.0, 1.0);
+  final endFrac = ((letterIndex + 1.6) / denom).clamp(0.0, 1.0);
+  final letterStartMs = startMs + (durMs * startFrac).round();
+  final letterEndMs = math.max(
+    letterStartMs + 1,
+    startMs + (durMs * endFrac).round(),
+  );
+  return (
+    start: Duration(milliseconds: letterStartMs),
+    end: Duration(milliseconds: letterEndMs),
   );
 }
 
@@ -8179,6 +8629,8 @@ class _KaraokeWordFrame extends StatefulWidget {
     required this.background,
     required this.accentColor,
     required this.inkColor,
+    required this.highlightStyle,
+    this.showRuby = false,
   });
   final LyricWord word;
   final ValueListenable<Duration> positionListenable;
@@ -8186,21 +8638,70 @@ class _KaraokeWordFrame extends StatefulWidget {
   final bool background;
   final Color? accentColor;
   final Color? inkColor;
+  final LyricHighlightStyle highlightStyle;
+  final bool showRuby;
 
   @override
   State<_KaraokeWordFrame> createState() => _KaraokeWordFrameState();
 }
 
 class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
-  static final Matrix4 _restTransform = Matrix4.identity();
-  static final Matrix4 _liftTransform = Matrix4.translationValues(0, -3.5, 0);
   bool active = false;
-  bool lifted = false;
   bool played = false;
+  double floatDy = 0;
+  double colorProgress = 0;
+  bool letterSweepActive = false;
+  Duration currentPos = Duration.zero;
+  List<({String char, int letterIndex})> _latinChars = const [];
+  int _latinLetterCount = 0;
+
+  void _rebuildLatinMeta() {
+    final canSplit =
+        !(widget.showRuby && widget.word.ruby.isNotEmpty) &&
+        isKaraokeLatinWord(widget.word.text);
+    if (!canSplit) {
+      _latinChars = const [];
+      _latinLetterCount = 0;
+      return;
+    }
+    final items = <({String char, int letterIndex})>[];
+    var idx = 0;
+    for (final rune in widget.word.text.runes) {
+      final ch = String.fromCharCode(rune);
+      if (ch.trim().isEmpty) {
+        items.add((char: ch, letterIndex: -1));
+      } else {
+        items.add((char: ch, letterIndex: idx++));
+      }
+    }
+    _latinChars = items;
+    _latinLetterCount = idx;
+  }
+
+  bool _isLatinSweepInMotion(Duration nowDuration) {
+    if (!widget.tracking || _latinLetterCount < 2) return false;
+    final now = nowDuration.inMilliseconds;
+    final start = widget.word.start.inMilliseconds;
+    final end = widget.word.end.inMilliseconds;
+    if (now < start) return false;
+    if (now < end) return true;
+    final lastWin = karaokeLetterWindow(
+      widget.word,
+      _latinLetterCount - 1,
+      _latinLetterCount,
+    );
+    final lastDy = lyricWordFloatOffset(
+      nowDuration,
+      LyricWord('', lastWin.start, lastWin.end),
+      background: widget.background,
+    );
+    return lastDy.abs() >= 0.05;
+  }
 
   @override
   void initState() {
     super.initState();
+    _rebuildLatinMeta();
     if (widget.tracking) {
       widget.positionListenable.addListener(_syncPlaybackPhase);
     }
@@ -8210,6 +8711,11 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
   @override
   void didUpdateWidget(covariant _KaraokeWordFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.word.text != widget.word.text ||
+        oldWidget.showRuby != widget.showRuby ||
+        oldWidget.word.ruby.length != widget.word.ruby.length) {
+      _rebuildLatinMeta();
+    }
     if (oldWidget.positionListenable != widget.positionListenable ||
         oldWidget.tracking != widget.tracking) {
       if (oldWidget.tracking) {
@@ -8219,27 +8725,45 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
         widget.positionListenable.addListener(_syncPlaybackPhase);
       }
     }
-    if (oldWidget.word != widget.word ||
-        oldWidget.positionListenable != widget.positionListenable ||
-        oldWidget.tracking != widget.tracking) {
-      _syncPlaybackPhase(notify: false);
-    }
+    _syncPlaybackPhase(notify: false);
   }
 
   void _syncPlaybackPhase({bool notify = true}) {
-    final now = widget.positionListenable.value.inMilliseconds;
+    final nowDuration = widget.positionListenable.value;
+    final now = nowDuration.inMilliseconds;
     final start = widget.word.start.inMilliseconds;
     final end = widget.word.end.inMilliseconds;
     final nextActive = now >= start && now < end;
-    final nextLifted = nextActive && now - start < 2000;
     final nextPlayed = now >= end;
-    if (nextActive == active && nextLifted == lifted && nextPlayed == played) {
+    final nextLetterSweep = _isLatinSweepInMotion(nowDuration);
+    final nextFloatDy = widget.tracking && !nextLetterSweep
+        ? lyricWordFloatOffset(
+            nowDuration,
+            widget.word,
+            background: widget.background,
+          )
+        : 0.0;
+    final nextColorProgress = widget.tracking
+        ? lyricWordColorProgress(nowDuration, widget.word)
+        : (nextActive || nextPlayed ? 1.0 : 0.0);
+    final letterTickChanged =
+        nextLetterSweep &&
+        (nowDuration - currentPos).abs() >= const Duration(milliseconds: 16);
+    if (nextActive == active &&
+        nextPlayed == played &&
+        nextLetterSweep == letterSweepActive &&
+        !letterTickChanged &&
+        (nextFloatDy - floatDy).abs() < 0.05 &&
+        (nextColorProgress - colorProgress).abs() < 0.015) {
       return;
     }
     void update() {
       active = nextActive;
-      lifted = nextLifted;
       played = nextPlayed;
+      floatDy = nextFloatDy;
+      colorProgress = nextColorProgress;
+      letterSweepActive = nextLetterSweep;
+      currentPos = nowDuration;
     }
 
     if (notify && mounted) {
@@ -8257,13 +8781,41 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
     super.dispose();
   }
 
+  List<Shadow> _wordShadows({
+    required double glowStrength,
+    required bool isGlowWhite,
+    required bool isDark,
+    required Color accent,
+  }) {
+    if (glowStrength <= 0.04) return const [];
+    final strength = glowStrength.clamp(0.0, 1.0);
+    return [
+      Shadow(
+        color:
+            (isGlowWhite ? (isDark ? Colors.white : Colors.black87) : accent)
+                .withValues(
+                  alpha:
+                      (isDark ? (widget.background ? .65 : .85) : .40) *
+                      strength,
+                ),
+        blurRadius: widget.background ? 8 : 12,
+      ),
+      if (isGlowWhite)
+        Shadow(
+          color: accent.withValues(
+            alpha: (isDark ? (widget.background ? .35 : .50) : .25) * strength,
+          ),
+          blurRadius: widget.background ? 18 : 24,
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final start = widget.word.start.inMilliseconds;
-    final end = widget.word.end.inMilliseconds;
-    final wordDurationMs = math.max(1, end - start);
-    final overlongActive = active && !lifted;
     final scheme = Theme.of(context).colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    final isGlowWhite = widget.highlightStyle == LyricHighlightStyle.glowWhite;
+
     final style =
         (widget.background
                 ? Theme.of(context).textTheme.titleMedium
@@ -8273,47 +8825,119 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
         widget.accentColor ??
         (widget.background ? scheme.tertiary : scheme.primary);
     final ink = widget.inkColor ?? scheme.onSurface;
-    final color = active || played
-        ? accent
-        : ink.withValues(alpha: widget.background ? .48 : .56);
-    final activationDuration = Duration(
-      milliseconds: (wordDurationMs * .45).round().clamp(40, 180),
-    );
-    final settleDuration = overlongActive
-        ? const Duration(milliseconds: 560)
-        : Duration(milliseconds: (wordDurationMs * .8).round().clamp(90, 280));
-    return AnimatedContainer(
-      duration: lifted ? activationDuration : settleDuration,
-      curve: lifted ? Curves.easeOutCubic : const Cubic(.2, 0, 0, 1),
-      transform: lifted ? _liftTransform : _restTransform,
-      transformAlignment: Alignment.center,
-      child: Text(
-        widget.word.text,
-        style: style.copyWith(
-          color: color,
-          fontWeight: active || played
-              ? MelodyScope.of(context).emphasisWeight
-              : MelodyScope.of(context).normalWeight,
-          // Restore the active-word halo without restoring the old per-frame
-          // whole-row rebuild. At most the currently active word paints blur.
-          shadows: active && ink.computeLuminance() > .5
-              ? [
-                  Shadow(
-                    color: accent.withValues(
-                      alpha: widget.background ? .22 : .40,
+
+    final playedColor = isGlowWhite
+        ? (isDark ? Colors.white : const Color(0xff121216))
+        : accent;
+    final unplayedColor = isGlowWhite
+        ? (isDark
+              ? Colors.white.withValues(alpha: widget.background ? .28 : .36)
+              : const Color(
+                  0xff121216,
+                ).withValues(alpha: widget.background ? .32 : .38))
+        : ink.withValues(alpha: widget.background ? .42 : .50);
+
+    final scope = MelodyScope.of(context);
+    final wordWeight = active || played
+        ? scope.emphasisWeight
+        : scope.normalWeight;
+
+    if (letterSweepActive && _latinChars.isNotEmpty) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          for (final item in _latinChars)
+            if (item.letterIndex < 0)
+              Text(
+                item.char,
+                style: style.copyWith(
+                  color: played ? playedColor : unplayedColor,
+                  fontWeight: wordWeight,
+                ),
+              )
+            else
+              () {
+                final win = karaokeLetterWindow(
+                  widget.word,
+                  item.letterIndex,
+                  _latinLetterCount,
+                );
+                final subWord = LyricWord(item.char, win.start, win.end);
+                final t = lyricWordColorProgress(currentPos, subWord);
+                final dy = lyricWordFloatOffset(
+                  currentPos,
+                  subWord,
+                  background: widget.background,
+                );
+                final letterActive =
+                    currentPos >= win.start && currentPos < win.end;
+                final glow = letterActive
+                    ? t
+                    : (dy.abs() > 0.1
+                          ? (dy.abs() / 2.0).clamp(0.0, 1.0)
+                          : 0.0);
+                final letterColor = t <= 0.0
+                    ? unplayedColor
+                    : t >= 1.0
+                    ? playedColor
+                    : Color.lerp(unplayedColor, playedColor, t)!;
+                return Transform.translate(
+                  offset: Offset(0, dy),
+                  child: Text(
+                    item.char,
+                    style: style.copyWith(
+                      color: letterColor,
+                      fontWeight: wordWeight,
+                      shadows: _wordShadows(
+                        glowStrength: glow,
+                        isGlowWhite: isGlowWhite,
+                        isDark: isDark,
+                        accent: accent,
+                      ),
                     ),
-                    blurRadius: widget.background ? 7 : 10,
                   ),
-                  Shadow(
-                    color: accent.withValues(
-                      alpha: widget.background ? .10 : .17,
-                    ),
-                    blurRadius: widget.background ? 14 : 22,
-                  ),
-                ]
-              : const [],
-        ),
+                );
+              }(),
+        ],
+      );
+    }
+
+    final color = colorProgress <= 0.0
+        ? unplayedColor
+        : colorProgress >= 1.0
+        ? playedColor
+        : Color.lerp(unplayedColor, playedColor, colorProgress)!;
+    final glowStrength = active
+        ? colorProgress
+        : (floatDy.abs() > 0.1 ? (floatDy.abs() / 2.0).clamp(0.0, 1.0) : 0.0);
+    final wordTextStyle = style.copyWith(
+      color: color,
+      fontWeight: wordWeight,
+      // Active-word subtle halo / glow bloom following the lift curve.
+      shadows: _wordShadows(
+        glowStrength: glowStrength,
+        isGlowWhite: isGlowWhite,
+        isDark: isDark,
+        accent: accent,
       ),
+    );
+    return Transform.translate(
+      offset: Offset(0, floatDy),
+      child: widget.showRuby && widget.word.ruby.isNotEmpty
+          ? _buildRubyWordSegments(
+              text: widget.word.text,
+              ruby: widget.word.ruby,
+              baseStyle: wordTextStyle,
+              rubyStyle: _rubyTextStyleForBase(
+                wordTextStyle,
+                rubyWeight: scope.normalWeight,
+                background: widget.background,
+                opacityMultiplier: active || played ? .92 : .88,
+              ),
+            )
+          : Text(widget.word.text, style: wordTextStyle),
     );
   }
 }
@@ -8649,6 +9273,19 @@ class SettingsScreen extends StatelessWidget {
                 value: state.showTranslation,
                 onChanged: (v) => state.setSetting('showTranslation', v),
               ),
+              SettingsSwitch(
+                icon: Icons.subtitles_outlined,
+                title: '日语注音',
+                subtitle: '在支持的歌词上方显示假名注音',
+                value: state.showRuby,
+                onChanged: (v) => state.setSetting('showRuby', v),
+              ),
+              SettingsAction(
+                icon: Icons.highlight_rounded,
+                title: '歌词高亮风格',
+                subtitle: state.lyricHighlightStyle.label,
+                onTap: () => _lyricHighlightStyleSheet(context),
+              ),
               SettingsAction(
                 icon: Icons.sort_rounded,
                 title: '歌词来源排序',
@@ -8660,7 +9297,7 @@ class SettingsScreen extends StatelessWidget {
                 title: '歌词校准',
                 subtitle:
                     '${state.lyricDelayMs >= 0 ? '+' : ''}${state.lyricDelayMs} ms · 全局',
-                onTap: () => _lyricPickerSheet(context),
+                onTap: () => _lyricDelaySheet(context),
               ),
             ]),
             SettingsGroup('动效与模糊', [
@@ -8670,6 +9307,14 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: '顶部、底部边缘模糊与底栏毛玻璃',
                 value: state.lyricBlur,
                 onChanged: (v) => state.setSetting('lyricBlur', v),
+              ),
+              SettingsAction(
+                icon: Icons.timer_outlined,
+                title: '底栏自动隐藏',
+                subtitle: state.lyricDockHideDelaySeconds == 0
+                    ? '从不隐藏（常驻）'
+                    : '${state.lyricDockHideDelaySeconds} 秒无操作自动隐藏',
+                onTap: () => _lyricDockHideDelaySheet(context),
               ),
               SettingsAction(
                 icon: Icons.swap_vert_circle_rounded,
@@ -11599,6 +12244,99 @@ Future<void> _trackActions(
   },
 );
 
+Future<void> _lyricHighlightStyleSheet(BuildContext context) async {
+  final state = MelodyScope.of(context);
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('歌词高亮风格', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 6),
+            Text(
+              '选择当前演唱歌词与已播歌词的高亮呈现方式。',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 14),
+            for (final style in LyricHighlightStyle.values)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  style == LyricHighlightStyle.glowWhite
+                      ? Icons.auto_awesome_rounded
+                      : Icons.palette_rounded,
+                ),
+                title: Text(style.label),
+                subtitle: Text(style.description),
+                trailing: state.lyricHighlightStyle == style
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  state.setLyricHighlightStyle(style);
+                  Navigator.pop(context);
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _lyricDockHideDelaySheet(BuildContext context) async {
+  final state = MelodyScope.of(context);
+  const options = [
+    (3, '3 秒', '快速收起底栏，沉浸展现歌词'),
+    (5, '5 秒（推荐）', '默认平衡延时，兼顾操作与沉浸'),
+    (8, '8 秒', '更宽松的保留时间'),
+    (15, '15 秒', '长时间停留后再隐藏'),
+    (0, '从不隐藏（常驻）', '底栏常驻屏幕底部，不自动隐藏'),
+  ];
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('底栏自动隐藏时间', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 6),
+            Text(
+              '歌词界面无滑动和触摸交互时，底栏播放控制器的隐藏延迟。',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 14),
+            for (final opt in options)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  opt.$1 == 0 ? Icons.pin_drop_rounded : Icons.timer_outlined,
+                ),
+                title: Text(opt.$2),
+                subtitle: Text(opt.$3),
+                trailing: state.lyricDockHideDelaySeconds == opt.$1
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  state.setLyricDockHideDelaySeconds(opt.$1);
+                  Navigator.pop(context);
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 Future<void> _lyricFrameRateSheet(BuildContext context) async {
   final state = MelodyScope.of(context);
   const choices = [15, 24, 30, 45, 60];
@@ -11781,7 +12519,9 @@ Future<void> _lyricSourceOrderSheet(BuildContext context) async {
             children: [
               Text('歌词来源排序', style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 8),
-              const Text('使用箭头调整搜索结果顺序。开启逐字歌词时，逐字结果优先。'),
+              const Text(
+                '自动获取与搜索排序均遵循此顺序；开启「逐字歌词优先」时，会在带逐字时间轴的来源中按此顺序优先选择。',
+              ),
               const SizedBox(height: 12),
               for (
                 var index = 0;
@@ -11815,6 +12555,136 @@ Future<void> _lyricSourceOrderSheet(BuildContext context) async {
           ),
         ),
       ),
+    ),
+  );
+}
+
+Future<void> _lyricBackgroundSheet(BuildContext context) async {
+  final state = MelodyScope.of(context);
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final live = MelodyScope.of(context);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '背景调节',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.gradient_rounded),
+                  title: const Text('专辑背景'),
+                  subtitle: const Text('在播放与歌词页显示封面取色背景'),
+                  value: live.gradientPlayerBackground,
+                  onChanged: (value) =>
+                      live.setSetting('gradientPlayerBackground', value),
+                ),
+                if (live.gradientPlayerBackground) ...[
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.format_color_fill_rounded),
+                    title: const Text('Spotify 式单色渐变'),
+                    subtitle: const Text('开启：单色渐变；关闭：动态流光'),
+                    value: live.singleColorPlayerBackground,
+                    onChanged: (value) =>
+                        live.setSetting('singleColorPlayerBackground', value),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.color_lens_rounded),
+                    title: const Text('取色方案'),
+                    subtitle: Text(live.coverColorStyle.label),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CoverColorStyleScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+Future<void> _lyricDelaySheet(BuildContext context) async {
+  final state = MelodyScope.of(context);
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final live = MelodyScope.of(context);
+        final scheme = Theme.of(context).colorScheme;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '全局歌词校准',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const Spacer(),
+                    if (live.lyricDelayMs != 0)
+                      TextButton(
+                        onPressed: () => live.setLyricDelay(0),
+                        child: const Text('归零'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.timelapse_rounded),
+                    const SizedBox(width: 10),
+                    const Text('时间偏移'),
+                    const Spacer(),
+                    Text(
+                      '${live.lyricDelayMs >= 0 ? '+' : ''}${live.lyricDelayMs} ms',
+                      style: TextStyle(color: scheme.primary),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: live.lyricDelayMs.toDouble(),
+                  min: -5000,
+                  max: 5000,
+                  divisions: 100,
+                  label: '${live.lyricDelayMs} ms',
+                  onChanged: (value) => live.setLyricDelay(value.round()),
+                ),
+                Text(
+                  '正数让歌词稍后出现，设置会对所有歌曲保存。如需为单曲切换其他歌词版本，请在歌词页右上角选择。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 }
@@ -11855,91 +12725,82 @@ Future<void> _lyricPickerSheet(BuildContext context) async {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     sliver: SliverList.list(
                       children: [
-                        Text(
-                          '歌词与时间',
-                          style: Theme.of(context).textTheme.headlineSmall,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '选择歌词',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall,
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                final navigator = Navigator.of(context);
+                                navigator.pop();
+                                navigator.push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const SettingsScreen(
+                                      section: SettingsSection.lyrics,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.settings_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('更多设置'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        Material(
-                          color: scheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(24),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            children: [
-                              SwitchListTile(
-                                secondary: const Icon(Icons.translate_rounded),
-                                title: const Text('显示翻译'),
-                                subtitle: const Text('有翻译时显示在原文下方'),
-                                value: live.showTranslation,
-                                onChanged: (value) =>
-                                    live.setSetting('showTranslation', value),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.translate_rounded,
+                                size: 16,
                               ),
-                              const Divider(height: 1, indent: 56),
-                              SwitchListTile(
-                                secondary: const Icon(Icons.graphic_eq_rounded),
-                                title: const Text('逐字歌词优先'),
-                                subtitle: const Text('优先选择带逐字时间轴的结果'),
-                                value: live.karaokeLyrics,
-                                onChanged: (value) {
-                                  live.setSetting('karaokeLyrics', value);
-                                  live.loadLyrics();
-                                },
+                              label: const Text('显示翻译'),
+                              selected: live.showTranslation,
+                              onSelected: (value) =>
+                                  live.setSetting('showTranslation', value),
+                            ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.subtitles_outlined,
+                                size: 16,
                               ),
-                              if (live.karaokeLyrics) ...[
-                                const Divider(height: 1, indent: 56),
-                                SwitchListTile(
-                                  secondary: const Icon(
-                                    Icons.energy_savings_leaf_rounded,
-                                  ),
-                                  title: const Text('逐字按需挂载（省电）'),
-                                  subtitle: const Text(
-                                    '仅在当前及相邻 3 行挂载逐字组件，保留丝滑换行动画',
-                                  ),
-                                  value: live.lyricLazyKaraokeMount,
-                                  onChanged: (value) => live.setSetting(
-                                    'lyricLazyKaraokeMount',
-                                    value,
-                                  ),
-                                ),
-                              ],
-                              const Divider(height: 1, indent: 56),
-                              ListTile(
-                                leading: const Icon(Icons.sort_rounded),
-                                title: const Text('歌词来源排序'),
-                                subtitle: Text(live.lyricSourceOrderLabel),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                ),
-                                onTap: () => _lyricSourceOrderSheet(context),
+                              label: const Text('日语注音'),
+                              selected: live.showRuby,
+                              onSelected: (value) =>
+                                  live.setSetting('showRuby', value),
+                            ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.graphic_eq_rounded,
+                                size: 16,
                               ),
-                              const Divider(height: 1, indent: 56),
-                              ListTile(
-                                leading: const Icon(
-                                  Icons.swap_vert_circle_rounded,
-                                ),
-                                title: const Text('换行弹簧'),
-                                subtitle: Text(
-                                  '${live.lyricScrollPreset.label} · 响应 ${live.lyricScrollStiffness.round()} · 阻尼 ${live.lyricScrollDamping.round()}',
-                                ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                ),
-                                onTap: () => _lyricScrollMotionSheet(context),
+                              label: const Text('逐字歌词'),
+                              selected: live.karaokeLyrics,
+                              onSelected: (value) {
+                                live.setSetting('karaokeLyrics', value);
+                                live.loadLyrics();
+                              },
+                            ),
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.gradient_rounded,
+                                size: 16,
                               ),
-                              const Divider(height: 1, indent: 56),
-                              ListTile(
-                                leading: const Icon(Icons.speed_rounded),
-                                title: const Text('歌词动画帧率'),
-                                subtitle: Text(
-                                  '${live.lyricFrameRate} FPS · 默认 30 FPS',
-                                ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                ),
-                                onTap: () => _lyricFrameRateSheet(context),
-                              ),
-                            ],
-                          ),
+                              label: const Text('背景调节'),
+                              onPressed: () => _lyricBackgroundSheet(context),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 12),
                         TextField(
@@ -11961,13 +12822,24 @@ Future<void> _lyricPickerSheet(BuildContext context) async {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         Row(
                           children: [
-                            const Icon(Icons.timelapse_rounded),
-                            const SizedBox(width: 10),
+                            const Icon(Icons.timelapse_rounded, size: 20),
+                            const SizedBox(width: 8),
                             const Text('全局歌词延迟'),
                             const Spacer(),
+                            if (live.lyricDelayMs != 0)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                                onPressed: () => live.setLyricDelay(0),
+                                child: const Text('归零'),
+                              ),
                             Text(
                               '${live.lyricDelayMs >= 0 ? '+' : ''}${live.lyricDelayMs} ms',
                               style: TextStyle(color: scheme.primary),
@@ -11978,14 +12850,10 @@ Future<void> _lyricPickerSheet(BuildContext context) async {
                           value: live.lyricDelayMs.toDouble(),
                           min: -5000,
                           max: 5000,
-                          divisions: 40,
+                          divisions: 100,
                           label: '${live.lyricDelayMs} ms',
                           onChanged: (value) =>
                               live.setLyricDelay(value.round()),
-                        ),
-                        Text(
-                          '正数让歌词稍后出现，设置会对所有歌曲保存。',
-                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
                     ),
@@ -12281,10 +13149,22 @@ class InstrumentalLyricStage extends StatelessWidget {
 }
 
 class InterludeWait extends StatefulWidget {
-  const InterludeWait({super.key, required this.active, required this.playing});
+  const InterludeWait({
+    super.key,
+    required this.active,
+    required this.playing,
+    this.start,
+    this.end,
+    this.positionListenable,
+    this.colors,
+  });
 
   final bool active;
   final bool playing;
+  final Duration? start;
+  final Duration? end;
+  final ValueListenable<Duration>? positionListenable;
+  final List<Color>? colors;
 
   @override
   State<InterludeWait> createState() => _InterludeWaitState();
@@ -12294,7 +13174,7 @@ class _InterludeWaitState extends State<InterludeWait>
     with SingleTickerProviderStateMixin {
   late final AnimationController controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
+    duration: const Duration(milliseconds: 2200),
   );
 
   @override
@@ -12323,45 +13203,205 @@ class _InterludeWaitState extends State<InterludeWait>
     super.dispose();
   }
 
+  double _computeProgress(Duration? position) {
+    final start = widget.start;
+    final end = widget.end;
+    if (start == null || end == null || position == null) return 1.0;
+    final totalUs = (end - start).inMicroseconds;
+    if (totalUs <= 0) return 1.0;
+    return ((position - start).inMicroseconds / totalUs).clamp(0.0, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = [scheme.primary, scheme.secondary, scheme.tertiary];
+    final isDark = scheme.brightness == Brightness.dark;
+    final palette = widget.colors;
+    final colors = palette != null && palette.isNotEmpty
+        ? [
+            albumLyricRoleColor(palette, isDark, 0),
+            albumLyricRoleColor(palette, isDark, 1),
+            albumLyricRoleColor(palette, isDark, 2),
+          ]
+        : [scheme.primary, scheme.secondary, scheme.tertiary];
+    final hasTimeline =
+        widget.start != null &&
+        widget.end != null &&
+        widget.positionListenable != null;
+    final listenable = widget.positionListenable != null
+        ? Listenable.merge([controller, widget.positionListenable!])
+        : controller;
+
     return Semantics(
       label: '间奏',
       child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(3, (index) {
-            final phase = controller.value * math.pi * 2 - index * .72;
-            final offset = widget.active ? math.sin(phase) * 5.5 : 0.0;
-            return Padding(
-              padding: const EdgeInsets.only(right: 11),
-              child: Transform.translate(
-                offset: Offset(0, -offset),
-                child: Text(
-                  index == 1 ? '♫' : '♪',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: colors[index],
-                    fontWeight: MelodyScope.of(context).emphasisWeight,
-                    shadows: widget.active
-                        ? [
-                            Shadow(
-                              color: colors[index].withValues(alpha: .38),
-                              blurRadius: 10,
+        animation: listenable,
+        builder: (context, _) {
+          final progress = _computeProgress(widget.positionListenable?.value);
+          // Fade out and scale down in the last 8% right before vocals enter.
+          final exitFactor = hasTimeline && progress > .92
+              ? ((1.0 - progress) / .08).clamp(0.0, 1.0)
+              : 1.0;
+          final enterFactor = hasTimeline && progress < .06
+              ? (progress / .06).clamp(0.0, 1.0)
+              : 1.0;
+          final envelope = Curves.easeOutCubic.transform(
+            math.min(enterFactor, exitFactor),
+          );
+
+          return Opacity(
+            opacity: envelope.clamp(0.0, 1.0),
+            child: Transform.scale(
+              scale: .88 + .12 * envelope,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(3, (index) {
+                  // Sequential progress for each of the 3 items:
+                  // Item 0: 0.0 -> 0.36, Item 1: 0.31 -> 0.67, Item 2: 0.62 -> 0.98
+                  final segStart = index * .31;
+                  final segSpan = .36;
+                  final nodeFill = hasTimeline
+                      ? ((progress - segStart) / segSpan).clamp(0.0, 1.0)
+                      : 1.0;
+                  final isReached = !hasTimeline || nodeFill > .02;
+
+                  // Keep the original vertical floating motion for all 3 items.
+                  final phase = controller.value * math.pi * 2 - index * .72;
+                  final offset = widget.active ? math.sin(phase) * 5.5 : 0.0;
+                  final itemColor = colors[index];
+
+                  // Cycle continuously between 4-lobe Clover and Hexagon once reached,
+                  // while morphing smoothly from a small circle dot as nodeFill progresses.
+                  final cycleWave =
+                      .5 -
+                      .5 *
+                          math.cos(
+                            (controller.value + index * .28) * math.pi * 2,
+                          );
+                  final itemScale =
+                      .68 + .38 * Curves.easeOutBack.transform(nodeFill);
+                  final itemOpacity =
+                      .36 + .64 * Curves.easeOutCubic.transform(nodeFill);
+
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Transform.translate(
+                      offset: Offset(0, -offset),
+                      child: SizedBox(
+                        width: 24,
+                        height: 28,
+                        child: Center(
+                          child: Opacity(
+                            opacity: itemOpacity.clamp(0.0, 1.0),
+                            child: Transform.scale(
+                              scale: itemScale.clamp(0.0, 1.4),
+                              child: CustomPaint(
+                                size: const Size.square(18),
+                                painter: _M3ECloverHexagonCyclePainter(
+                                  activation: nodeFill,
+                                  cycle: isReached ? cycleWave : 0.0,
+                                  rotation:
+                                      (controller.value + index * .33) *
+                                      math.pi *
+                                      2,
+                                  color: itemColor,
+                                ),
+                              ),
                             ),
-                          ]
-                        : null,
-                  ),
-                ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
               ),
-            );
-          }),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+class _M3ECloverHexagonCyclePainter extends CustomPainter {
+  const _M3ECloverHexagonCyclePainter({
+    required this.activation,
+    required this.cycle,
+    required this.rotation,
+    required this.color,
+  });
+
+  final double activation;
+  final double cycle;
+  final double rotation;
+  final Color color;
+
+  // 24-vertex radial profiles so both 4-fold Clover (period 6) and
+  // 6-fold Hexagon (period 4) are exact and symmetric:
+  // - Clover: 4 rounded lobes with 4 deep pinched waists
+  // - Hexagon: 6 rounded corners with 6 flat edges (cos(pi/6) ≈ 0.866)
+  static double _cloverRadius(int i) {
+    final theta = i * math.pi * 2 / 24;
+    return .86 + .24 * math.cos(4 * theta);
+  }
+
+  static double _hexagonRadius(int i) {
+    final step = i % 4;
+    return switch (step) {
+      0 => 1.05,
+      1 || 3 => .93,
+      _ => .87,
+    };
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final act = Curves.easeOutCubic.transform(activation.clamp(0.0, 1.0));
+    final hexMix = Curves.easeInOutCubic.transform(cycle.clamp(0.0, 1.0));
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide * .44;
+    const count = 24;
+    final points = <Offset>[];
+
+    for (var i = 0; i < count; i++) {
+      final clover = _cloverRadius(i);
+      final hexagon = _hexagonRadius(i);
+      final targetShape = clover + (hexagon - clover) * hexMix;
+      // Morph from pure circle (1.0) into the Clover <-> Hexagon cycle as progress fills.
+      final factor = 1.0 + (targetShape - 1.0) * act;
+      final angle =
+          -math.pi / 2 + i * math.pi * 2 / count + rotation * .5 * act;
+      points.add(
+        center + Offset(math.cos(angle), math.sin(angle)) * radius * factor,
+      );
+    }
+
+    final path = Path();
+    final firstMid = Offset.lerp(points.last, points.first, .5)!;
+    path.moveTo(firstMid.dx, firstMid.dy);
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      final n = points[(i + 1) % points.length];
+      final mid = Offset.lerp(p, n, .5)!;
+      path.quadraticBezierTo(p.dx, p.dy, mid.dx, mid.dy);
+    }
+    path.close();
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _M3ECloverHexagonCyclePainter oldDelegate) =>
+      oldDelegate.activation != activation ||
+      oldDelegate.cycle != cycle ||
+      oldDelegate.rotation != rotation ||
+      oldDelegate.color != color;
 }
 
 class M3EWavyProgressIndicator extends StatefulWidget {

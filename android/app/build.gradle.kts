@@ -5,7 +5,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val signingPath = System.getenv("SONORYNTH_SIGNING_PROPERTIES")
+val isPreviewBuild = System.getenv("SONORYNTH_PREVIEW_BUILD") == "true"
+val signingPath = if (isPreviewBuild) null else System.getenv("SONORYNTH_SIGNING_PROPERTIES")
 val releaseSigning = Properties()
 if (!signingPath.isNullOrBlank()) {
     val signingFile = file(signingPath)
@@ -14,7 +15,7 @@ if (!signingPath.isNullOrBlank()) {
     listOf("storeFile", "storePassword", "keyAlias", "keyPassword").forEach {
         require(!releaseSigning.getProperty(it).isNullOrBlank()) { "Missing release signing field: $it" }
     }
-} else {
+} else if (!isPreviewBuild) {
     logger.warn("SONORYNTH_SIGNING_PROPERTIES is not set; release builds will be unsigned.")
 }
 
@@ -30,6 +31,8 @@ android {
 
     defaultConfig {
         applicationId = "app.sonorynth.player"
+        if (isPreviewBuild) applicationIdSuffix = ".preview"
+        manifestPlaceholders["appLabel"] = if (isPreviewBuild) "Sonorynth 预览版" else "Sonorynth"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -49,7 +52,11 @@ android {
 
     buildTypes {
         named("release") {
-            signingConfig = if (!signingPath.isNullOrBlank()) signingConfigs.getByName("release") else null
+            signingConfig = when {
+                isPreviewBuild -> signingConfigs.getByName("debug")
+                !signingPath.isNullOrBlank() -> signingConfigs.getByName("release")
+                else -> null
+            }
         }
     }
 }

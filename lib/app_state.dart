@@ -43,6 +43,32 @@ enum LyricScrollPreset {
   final double damping;
 }
 
+enum LyricHighlightStyle {
+  glowWhite('纯白光晕', '类似 Apple Music / AMLL，纯白高亮并带有发光呼吸光晕，清晰醒目'),
+  albumAdaptive('唱片色彩', '从专辑封面取色自适应高亮，保持唱片色系一体');
+
+  const LyricHighlightStyle(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+enum _PersistSlice {
+  playlists,
+  recent,
+  queue,
+  currentTrack,
+  playbackPosition,
+  stats,
+  recommendations,
+  cloudPlaylists,
+  cloudHistory,
+  likedTrackIds,
+  homeCardShapes,
+  account,
+  dailyCacheDate,
+  lyricCache,
+}
+
 class PlaybackTimeline {
   const PlaybackTimeline({required this.position, required this.duration});
   final Duration position;
@@ -50,8 +76,38 @@ class PlaybackTimeline {
 }
 
 class MelodyState extends ChangeNotifier {
-  static const _lyricCacheVersion = 4;
-  MelodyState(this.audioHandler) : player = audioHandler.player;
+  static const _lyricCacheVersion = 6;
+  static const Duration _initialDailyRefreshBackoff = Duration(minutes: 2);
+  static const Duration _maxDailyRefreshBackoff = Duration(minutes: 60);
+  static const Set<_PersistSlice> _allNonLyricSlices = {
+    _PersistSlice.playlists,
+    _PersistSlice.recent,
+    _PersistSlice.queue,
+    _PersistSlice.currentTrack,
+    _PersistSlice.playbackPosition,
+    _PersistSlice.stats,
+    _PersistSlice.recommendations,
+    _PersistSlice.cloudPlaylists,
+    _PersistSlice.cloudHistory,
+    _PersistSlice.likedTrackIds,
+    _PersistSlice.homeCardShapes,
+    _PersistSlice.account,
+    _PersistSlice.dailyCacheDate,
+  };
+
+  MelodyState(
+    this.audioHandler, {
+    NeteaseApi? api,
+    DateTime Function()? now,
+    @visibleForTesting void Function(String key)? onPrefWrite,
+  }) : player = audioHandler.player,
+       _now = now ?? DateTime.now,
+       _onPrefWrite = onPrefWrite {
+    if (api != null) {
+      this.api = api;
+      _hasInjectedApi = true;
+    }
+  }
 
   @visibleForTesting
   static bool debugIsPredominantlyMonochrome(List<int> chromaSamples) =>
@@ -67,8 +123,11 @@ class MelodyState extends ChangeNotifier {
 
   final MelodyAudioHandler audioHandler;
   final AudioPlayer player;
+  final DateTime Function() _now;
+  final void Function(String key)? _onPrefWrite;
   SharedPreferences? _prefs;
   late final NeteaseApi api;
+  bool _hasInjectedApi = false;
   late SourceResolver sources;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<PlayerState>? _playerSub;
@@ -76,8 +135,13 @@ class MelodyState extends ChangeNotifier {
   Timer? _saveTimer;
   Timer? _messageTimer;
   Future<void>? _persistenceInFlight;
-  bool _fullPersistenceRequested = false;
-  bool _checkpointPersistenceRequested = false;
+  final Set<_PersistSlice> _pendingPersistSlices = {};
+  int? _lastPersistedPositionMs;
+  bool _statsDirty = false;
+  bool _queueDirty = false;
+  bool _recentDirty = false;
+  DateTime? _nextDailyRefreshRetryAt;
+  int _dailyRefreshFailureCount = 0;
   Duration _uncommittedListeningTime = Duration.zero;
   int _playRequestSerial = 0;
   bool _advancingAfterCompletion = false;
@@ -151,9 +215,12 @@ class MelodyState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   int fontWeightLevel = 0;
   bool showTranslation = true;
+  bool showRuby = true;
   bool lyricBlur = true;
   bool uiElementAnimations = true;
   bool karaokeLyrics = true;
+  LyricHighlightStyle lyricHighlightStyle = LyricHighlightStyle.albumAdaptive;
+  int lyricDockHideDelaySeconds = 5;
   List<LyricSource> lyricSourceOrder = LyricSource.values.toList();
   bool privateMode = false;
   bool loggedIn = false;
@@ -239,10 +306,19 @@ class MelodyState extends ChangeNotifier {
     );
     fontWeightLevel = (_prefs?.getInt('fontWeightLevel') ?? 0).clamp(0, 2);
     showTranslation = _prefs?.getBool('showTranslation') ?? true;
+    showRuby = _prefs?.getBool('showRuby') ?? true;
     lyricBlur = _prefs?.getBool('lyricBlur') ?? true;
     uiElementAnimations = _prefs?.getBool('uiElementAnimations') ?? true;
     uiElementAnimationsEnabled = uiElementAnimations;
     karaokeLyrics = _prefs?.getBool('karaokeLyrics') ?? true;
+    final savedHighlight = _prefs?.getInt('lyricHighlightStyle');
+    if (savedHighlight != null &&
+        savedHighlight >= 0 &&
+        savedHighlight < LyricHighlightStyle.values.length) {
+      lyricHighlightStyle = LyricHighlightStyle.values[savedHighlight];
+    }
+    lyricDockHideDelaySeconds =
+        _prefs?.getInt('lyricDockHideDelaySeconds') ?? 5;
     final savedLyricSources = _prefs?.getStringList('lyricSourceOrder') ?? [];
     lyricSourceOrder = LyricSource.values.toList()
       ..sort((a, b) {
@@ -276,8 +352,10 @@ class MelodyState extends ChangeNotifier {
     _restoreLocalData();
     _syncPlaybackTimeline();
 
-    api = NeteaseApi();
-    await api.initialize();
+    if (!_hasInjectedApi) {
+      api = NeteaseApi();
+      await api.initialize();
+    }
     // One-time migration from the first prototype's unencrypted preference.
     final legacyCookie = _prefs?.getString('cookie') ?? '';
     if (legacyCookie.isNotEmpty) {
@@ -295,8 +373,8 @@ class MelodyState extends ChangeNotifier {
       // repeatedly encoding every playlist and cached lyric while a song is
       // playing; those collections are persisted when they actually change.
       unawaited(_persistPlaybackCheckpoint());
-      if (!refreshing && _dailyCacheDate != _todayKey()) {
-        unawaited(refreshAll());
+      if (_shouldAutoRefreshDaily()) {
+        unawaited(refreshAll(automatic: true));
       }
     });
 
@@ -308,11 +386,15 @@ class MelodyState extends ChangeNotifier {
         hotSearches.isNotEmpty ||
         cloudPlaylists.isNotEmpty;
     if (_dailyCacheDate != _todayKey() || !hasDailyData) {
-      unawaited(refreshAll());
+      unawaited(refreshAll(automatic: true));
     }
   }
 
   void _restoreLocalData() {
+    _lastPersistedPositionMs = _prefs?.getInt('currentPositionMs');
+    _statsDirty = false;
+    _queueDirty = false;
+    _recentDirty = false;
     final storedPlaylists = _prefs?.getString('playlists');
     final storedStats = _prefs?.getString('stats');
     final storedRecent = _prefs?.getString('recent');
@@ -420,7 +502,7 @@ class MelodyState extends ChangeNotifier {
           .toList();
 
   String _todayKey() {
-    final now = DateTime.now();
+    final now = _now();
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
   }
@@ -531,18 +613,83 @@ class MelodyState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshAll() async {
+  Duration _dailyRefreshBackoffDelay(int failureCount) {
+    final shift = (failureCount - 1).clamp(0, 6);
+    final minutes = _initialDailyRefreshBackoff.inMinutes << shift;
+    return Duration(
+      minutes: math.min(minutes, _maxDailyRefreshBackoff.inMinutes),
+    );
+  }
+
+  void _resetDailyRefreshBackoff() {
+    _dailyRefreshFailureCount = 0;
+    _nextDailyRefreshRetryAt = null;
+  }
+
+  void _recordDailyRefreshFailure() {
+    _dailyRefreshFailureCount++;
+    _nextDailyRefreshRetryAt = _now().add(
+      _dailyRefreshBackoffDelay(_dailyRefreshFailureCount),
+    );
+  }
+
+  bool _canAttemptAutoDailyRefresh() {
+    final retryAt = _nextDailyRefreshRetryAt;
+    return retryAt == null || !_now().isBefore(retryAt);
+  }
+
+  bool _shouldAutoRefreshDaily() =>
+      !refreshing &&
+      _dailyCacheDate != _todayKey() &&
+      _canAttemptAutoDailyRefresh();
+
+  @visibleForTesting
+  DateTime? get debugNextDailyRefreshRetryAt => _nextDailyRefreshRetryAt;
+
+  @visibleForTesting
+  int get debugDailyRefreshFailureCount => _dailyRefreshFailureCount;
+
+  @visibleForTesting
+  Future<void> debugRunPeriodicMaintenanceTick() async {
+    await _persistPlaybackCheckpoint();
+    if (_shouldAutoRefreshDaily()) {
+      await refreshAll(automatic: true);
+    }
+  }
+
+  Future<void> refreshAll({bool automatic = false}) async {
+    if (refreshing) return;
+    if (automatic && !_canAttemptAutoDailyRefresh()) return;
+    if (!automatic) {
+      _resetDailyRefreshBackoff();
+    }
     refreshing = true;
     message = null;
     notifyListeners();
-    final accountUpdated = await refreshAccount();
-    final recommendationsUpdated = await refreshRecommendations();
-    if (accountUpdated || recommendationsUpdated) {
-      _dailyCacheDate = _todayKey();
-      await persist();
+    try {
+      final accountUpdated = await refreshAccount();
+      final recommendationsUpdated = await refreshRecommendations();
+      if (accountUpdated || recommendationsUpdated) {
+        _resetDailyRefreshBackoff();
+        _dailyCacheDate = _todayKey();
+        final slices = <_PersistSlice>{
+          _PersistSlice.dailyCacheDate,
+          if (accountUpdated) ...const [
+            _PersistSlice.account,
+            _PersistSlice.cloudPlaylists,
+            _PersistSlice.cloudHistory,
+            _PersistSlice.likedTrackIds,
+          ],
+          if (recommendationsUpdated) _PersistSlice.recommendations,
+        };
+        await _persistSlices(slices);
+      } else {
+        _recordDailyRefreshFailure();
+      }
+    } finally {
+      refreshing = false;
+      notifyListeners();
     }
-    refreshing = false;
-    notifyListeners();
   }
 
   Future<void> playTrack(
@@ -558,12 +705,16 @@ class MelodyState extends ChangeNotifier {
     _coverPalette = _neutralPalette;
     _flowPalette = _neutralPalette;
     _notifyThemeChanged();
+    final previousQueue = queue;
     if (from != null) queue = List.of(from);
     if (queue.every((item) => item.id != track.id)) queue = [track, ...queue];
+    if (!_sameTrackList(previousQueue, queue)) _queueDirty = true;
+    final previousRecent = recent;
     recent = [
       track,
       ...recent.where((item) => item.id != track.id),
     ].take(40).toList();
+    if (!_sameTrackList(previousRecent, recent)) _recentDirty = true;
     lyrics = [];
     instrumentalLyrics = false;
     lyricChoices = [];
@@ -629,11 +780,19 @@ class MelodyState extends ChangeNotifier {
           _commitListeningTime();
           if (!privateMode) {
             stats = stats.add(Duration.zero, newPlay: true);
+            _statsDirty = true;
           }
           preparingPlayback = false;
           message = null;
           notifyListeners();
-          unawaited(persist());
+          final slices = <_PersistSlice>{
+            _PersistSlice.currentTrack,
+            _PersistSlice.playbackPosition,
+            if (_recentDirty) _PersistSlice.recent,
+            if (_queueDirty) _PersistSlice.queue,
+            if (_statsDirty) _PersistSlice.stats,
+          };
+          unawaited(_persistSlices(slices));
           unawaited(
             audioHandler.play().catchError((Object error) {
               if (requestSerial == _playRequestSerial &&
@@ -759,7 +918,8 @@ class MelodyState extends ChangeNotifier {
     );
     message = '已设为下一首播放';
     _clearMessageLater(message!);
-    unawaited(persist());
+    _queueDirty = true;
+    unawaited(_persistSlices(const {_PersistSlice.queue}));
     unawaited(sources.prefetch(track, quality));
     notifyListeners();
   }
@@ -774,7 +934,8 @@ class MelodyState extends ChangeNotifier {
     final moved = next.removeAt(oldIndex);
     next.insert(newIndex, moved);
     queue = next;
-    unawaited(persist());
+    _queueDirty = true;
+    unawaited(_persistSlices(const {_PersistSlice.queue}));
     notifyListeners();
   }
 
@@ -786,13 +947,15 @@ class MelodyState extends ChangeNotifier {
       return;
     }
     queue = queue.where((item) => item.id != track.id).toList();
-    unawaited(persist());
+    _queueDirty = true;
+    unawaited(_persistSlices(const {_PersistSlice.queue}));
     notifyListeners();
   }
 
   void clearUpcomingQueue() {
     queue = hasCurrent ? [current] : [];
-    unawaited(persist());
+    _queueDirty = true;
+    unawaited(_persistSlices(const {_PersistSlice.queue}));
     notifyListeners();
   }
 
@@ -807,10 +970,7 @@ class MelodyState extends ChangeNotifier {
       next[id] = value.clamp(0, 13);
     }
     homeCardShapes = next;
-    unawaited(
-      _prefs?.setString('homeCardShapes', jsonEncode(homeCardShapes)) ??
-          Future<void>.value(),
-    );
+    unawaited(_persistSlices(const {_PersistSlice.homeCardShapes}));
     notifyListeners();
   }
 
@@ -834,11 +994,24 @@ class MelodyState extends ChangeNotifier {
     }
   }
 
+  bool _matchesCurrentLyricPreferences(LyricsPayload cached) {
+    if (cached.manual) return true;
+    if (cached.preferWordSynced != karaokeLyrics) return false;
+    if (cached.sourceOrder.length != lyricSourceOrder.length) return false;
+    for (var i = 0; i < lyricSourceOrder.length; i++) {
+      if (cached.sourceOrder[i] != lyricSourceOrder[i].id) return false;
+    }
+    return true;
+  }
+
   Future<void> loadLyrics([Track? source, bool force = false]) async {
     final target = source ?? current;
     if (target.id.isEmpty) return;
     final cached = _lyricCache[target.id];
-    if (!force && cached != null && cached.hasLyrics) {
+    if (!force &&
+        cached != null &&
+        cached.hasLyrics &&
+        _matchesCurrentLyricPreferences(cached)) {
       if (current.id == target.id) _applyLyrics(cached);
       notifyListeners();
       return;
@@ -846,7 +1019,12 @@ class MelodyState extends ChangeNotifier {
     loadingLyrics = true;
     notifyListeners();
     try {
-      final payload = await api.lyrics(target.id, track: target);
+      final payload = await api.lyrics(
+        target.id,
+        track: target,
+        sourceOrder: lyricSourceOrder,
+        preferWordSynced: karaokeLyrics,
+      );
       _cacheLyrics(target.id, payload);
       if (current.id == target.id) _applyLyrics(payload);
     } catch (error) {
@@ -859,38 +1037,87 @@ class MelodyState extends ChangeNotifier {
 
   void _applyLyrics(LyricsPayload payload) {
     instrumentalLyrics = false;
-    if (payload.ttml.isNotEmpty && karaokeLyrics) {
+    List<LyricLine>? tryParseTtml() {
+      if (payload.ttml.isEmpty) return null;
       try {
-        final parsed = LyricsParser.parseTtml(payload.ttml);
-        if (_useParsedLyrics(parsed)) return;
+        return LyricsParser.parseTtml(payload.ttml);
       } catch (_) {
-        // Fall through to the platform lyric formats.
+        return null;
       }
     }
-    if (payload.yrc.isNotEmpty && karaokeLyrics) {
-      final parsed = LyricsParser.parseYrc(
+
+    List<LyricLine>? tryParseYrc() {
+      if (payload.yrc.isEmpty) return null;
+      return LyricsParser.parseYrc(
         payload.yrc,
-        translation: payload.translation,
+        translation: payload.yrcTranslation.isNotEmpty
+            ? payload.yrcTranslation
+            : payload.translation,
+        romaji: payload.yrcRomaji.isNotEmpty
+            ? payload.yrcRomaji
+            : payload.romaji,
       );
-      if (_useParsedLyrics(parsed)) return;
     }
-    if (payload.qrc.isNotEmpty && karaokeLyrics) {
+
+    List<LyricLine>? tryParseQrc() {
+      if (payload.qrc.isEmpty) return null;
       try {
-        final parsed = LyricsParser.parseQrc(
+        return LyricsParser.parseQrc(
           payload.qrc,
           translation: payload.translation,
         );
-        if (_useParsedLyrics(parsed)) return;
       } catch (_) {
         // Continue with the plain lyric when QRC XML is malformed.
+        return null;
       }
     }
-    if (payload.lrc.isNotEmpty) {
-      final parsed = LyricsParser.parse(
+
+    List<LyricLine>? tryParseLrc() {
+      if (payload.lrc.isEmpty) return null;
+      return LyricsParser.parse(
         payload.lrc,
         translation: payload.translation,
+        romaji: payload.romaji,
       );
-      if (_useParsedLyrics(parsed)) return;
+    }
+
+    bool hasWordTiming(List<LyricLine> lines) => lines.any(
+      (line) =>
+          line.words.any((word) => word.end > word.start) ||
+          line.backgroundWords.any((word) => word.end > word.start),
+    );
+
+    if (karaokeLyrics) {
+      final lineTimedFallbacks = <List<LyricLine>>[];
+      for (final source in lyricSourceOrder) {
+        final parsed = switch (source) {
+          LyricSource.amll => tryParseTtml(),
+          LyricSource.netease => tryParseYrc(),
+          LyricSource.qq => tryParseQrc(),
+        };
+        if (parsed == null || parsed.isEmpty) continue;
+        if (hasWordTiming(parsed)) {
+          if (_useParsedLyrics(parsed)) return;
+        } else {
+          lineTimedFallbacks.add(parsed);
+        }
+      }
+      for (final fallback in lineTimedFallbacks) {
+        if (_useParsedLyrics(fallback)) return;
+      }
+      final lrc = tryParseLrc();
+      if (lrc != null && _useParsedLyrics(lrc)) return;
+    } else {
+      final lrc = tryParseLrc();
+      if (lrc != null && _useParsedLyrics(lrc)) return;
+      for (final source in lyricSourceOrder) {
+        final parsed = switch (source) {
+          LyricSource.amll => tryParseTtml(),
+          LyricSource.netease => tryParseYrc(),
+          LyricSource.qq => tryParseQrc(),
+        };
+        if (parsed != null && _useParsedLyrics(parsed)) return;
+      }
     }
     lyrics = [];
   }
@@ -949,6 +1176,12 @@ class MelodyState extends ChangeNotifier {
     );
     _sortLyricChoices();
     notifyListeners();
+    if (hasCurrent) {
+      final cached = _lyricCache[current.id];
+      if (cached == null || !cached.manual) {
+        unawaited(loadLyrics(current));
+      }
+    }
   }
 
   void _sortLyricChoices() {
@@ -973,15 +1206,27 @@ class MelodyState extends ChangeNotifier {
   }
 
   void selectLyrics(LyricChoice choice) {
-    final cachedTranslation = _lyricCache[current.id]?.translation ?? '';
+    final cached = _lyricCache[current.id];
     final payload = LyricsPayload(
       lrc: choice.payload.lrc,
       translation: choice.payload.translation.isNotEmpty
           ? choice.payload.translation
-          : cachedTranslation,
+          : cached?.translation ?? '',
       yrc: choice.payload.yrc,
       ttml: choice.payload.ttml,
       qrc: choice.payload.qrc,
+      yrcTranslation: choice.payload.yrcTranslation.isNotEmpty
+          ? choice.payload.yrcTranslation
+          : cached?.yrcTranslation ?? '',
+      romaji: choice.payload.romaji.isNotEmpty
+          ? choice.payload.romaji
+          : cached?.romaji ?? '',
+      yrcRomaji: choice.payload.yrcRomaji.isNotEmpty
+          ? choice.payload.yrcRomaji
+          : cached?.yrcRomaji ?? '',
+      sourceOrder: lyricSourceOrder.map((source) => source.id).toList(),
+      preferWordSynced: karaokeLyrics,
+      manual: true,
     );
     _applyLyrics(payload);
     if (current.id.isNotEmpty) _cacheLyrics(current.id, payload);
@@ -1000,17 +1245,15 @@ class MelodyState extends ChangeNotifier {
     while (_lyricCache.length > 30) {
       _lyricCache.remove(_lyricCache.keys.first);
     }
-    unawaited(_persistLyricCache());
+    unawaited(_persistSlices(const {_PersistSlice.lyricCache}));
   }
 
-  Future<void> _persistLyricCache() async {
-    await _prefs?.setInt('lyricCacheVersion', _lyricCacheVersion);
-    await _prefs?.setString(
-      'lyricCache',
-      jsonEncode(
-        _lyricCache.map((key, payload) => MapEntry(key, payload.toJson())),
-      ),
+  Future<void> _persistLyricCache(SharedPreferences prefs) async {
+    final encoded = jsonEncode(
+      _lyricCache.map((key, payload) => MapEntry(key, payload.toJson())),
     );
+    await _setPrefInt(prefs, 'lyricCacheVersion', _lyricCacheVersion);
+    await _setPrefString(prefs, 'lyricCache', encoded);
   }
 
   Future<void> setLyricDelay(int milliseconds) async {
@@ -1321,14 +1564,24 @@ class MelodyState extends ChangeNotifier {
 
   Future<void> finishLogin(String newCookie) async {
     if (newCookie.isNotEmpty) await api.importCookie(newCookie);
-    await refreshAccount();
-    await refreshRecommendations();
+    _resetDailyRefreshBackoff();
+    final accountUpdated = await refreshAccount();
+    final recommendationsUpdated = await refreshRecommendations();
     _dailyCacheDate = _todayKey();
-    await persist();
+    await _persistSlices({
+      _PersistSlice.account,
+      _PersistSlice.cloudPlaylists,
+      _PersistSlice.cloudHistory,
+      _PersistSlice.likedTrackIds,
+      if (accountUpdated || recommendationsUpdated)
+        _PersistSlice.recommendations,
+      _PersistSlice.dailyCacheDate,
+    });
   }
 
   Future<void> logout() async {
     await api.logout();
+    _resetDailyRefreshBackoff();
     loggedIn = false;
     userId = '';
     nickname = '未登录';
@@ -1337,7 +1590,13 @@ class MelodyState extends ChangeNotifier {
     cloudHistory = [];
     likedTrackIds = {};
     _dailyCacheDate = '';
-    await persist();
+    await _persistSlices(const {
+      _PersistSlice.account,
+      _PersistSlice.cloudPlaylists,
+      _PersistSlice.cloudHistory,
+      _PersistSlice.likedTrackIds,
+      _PersistSlice.dailyCacheDate,
+    });
     notifyListeners();
   }
 
@@ -1356,7 +1615,7 @@ class MelodyState extends ChangeNotifier {
       cloudPlaylists = cloudPlaylists
           .map((item) => item.id == detail.id ? detail : item)
           .toList();
-      unawaited(persist());
+      unawaited(_persistSlices(const {_PersistSlice.cloudPlaylists}));
       if (forceRefresh) {
         final notice = '歌单已刷新，共 ${detail.displayTrackCount} 首';
         message = notice;
@@ -1378,6 +1637,7 @@ class MelodyState extends ChangeNotifier {
         final created = await api.createPlaylist(name.trim());
         if (created != null) {
           cloudPlaylists = [created, ...cloudPlaylists];
+          unawaited(_persistSlices(const {_PersistSlice.cloudPlaylists}));
           notifyListeners();
           return;
         }
@@ -1394,7 +1654,7 @@ class MelodyState extends ChangeNotifier {
         tracks: const [],
       ),
     ];
-    await persist();
+    await _persistSlices(const {_PersistSlice.playlists});
     notifyListeners();
   }
 
@@ -1416,7 +1676,7 @@ class MelodyState extends ChangeNotifier {
       trackCount: detail.tracks.length,
     );
     playlists = [imported, ...playlists];
-    await persist();
+    await _persistSlices(const {_PersistSlice.playlists});
     final notice = '已导入到本地歌单“${detail.name}”';
     message = notice;
     _clearMessageLater(notice);
@@ -1455,7 +1715,7 @@ class MelodyState extends ChangeNotifier {
               ),
             );
           }).toList();
-          unawaited(persist());
+          unawaited(_persistSlices(const {_PersistSlice.cloudPlaylists}));
         }
       } catch (error) {
         message = '添加失败：$error';
@@ -1478,7 +1738,7 @@ class MelodyState extends ChangeNotifier {
         description: playlist.description,
       );
     }).toList();
-    await persist();
+    await _persistSlices(const {_PersistSlice.playlists});
     notifyListeners();
   }
 
@@ -1498,6 +1758,7 @@ class MelodyState extends ChangeNotifier {
     } else {
       likedTrackIds.remove(track.id);
     }
+    unawaited(_persistSlices(const {_PersistSlice.likedTrackIds}));
     notifyListeners();
   }
 
@@ -1524,6 +1785,8 @@ class MelodyState extends ChangeNotifier {
         lyricLazyKaraokeMount = value;
       case 'showTranslation':
         showTranslation = value;
+      case 'showRuby':
+        showRuby = value;
       case 'lyricBlur':
         lyricBlur = value;
       case 'uiElementAnimations':
@@ -1557,6 +1820,20 @@ class MelodyState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setLyricHighlightStyle(LyricHighlightStyle value) async {
+    if (lyricHighlightStyle == value) return;
+    lyricHighlightStyle = value;
+    await _prefs?.setInt('lyricHighlightStyle', value.index);
+    notifyListeners();
+  }
+
+  Future<void> setLyricDockHideDelaySeconds(int value) async {
+    if (lyricDockHideDelaySeconds == value) return;
+    lyricDockHideDelaySeconds = value;
+    await _prefs?.setInt('lyricDockHideDelaySeconds', value);
+    notifyListeners();
+  }
+
   Future<void> setCoverColorStyle(CoverColorStyle value) async {
     if (coverColorStyle == value) return;
     coverColorStyle = value;
@@ -1578,21 +1855,76 @@ class MelodyState extends ChangeNotifier {
     ThemeMode.dark => '深色',
   };
 
+  static bool _sameTrackList(List<Track> a, List<Track> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final left = a[i];
+      final right = b[i];
+      if (left.id != right.id ||
+          left.title != right.title ||
+          left.artist != right.artist ||
+          left.album != right.album ||
+          left.coverUrl != right.coverUrl ||
+          left.duration != right.duration) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _setPrefString(
+    SharedPreferences prefs,
+    String key,
+    String value,
+  ) async {
+    _onPrefWrite?.call(key);
+    await prefs.setString(key, value);
+  }
+
+  Future<void> _setPrefInt(
+    SharedPreferences prefs,
+    String key,
+    int value,
+  ) async {
+    _onPrefWrite?.call(key);
+    await prefs.setInt(key, value);
+  }
+
+  Future<void> _removePref(SharedPreferences prefs, String key) async {
+    _onPrefWrite?.call(key);
+    await prefs.remove(key);
+  }
+
   void _commitListeningTime() {
     if (_uncommittedListeningTime <= Duration.zero) return;
     stats = stats.add(_uncommittedListeningTime);
     _uncommittedListeningTime = Duration.zero;
+    _statsDirty = true;
   }
 
   Future<void> _persistPlaybackCheckpoint() {
     _commitListeningTime();
-    _checkpointPersistenceRequested = true;
-    return _schedulePersistence();
+    final targetPositionMs = hasCurrent ? position.inMilliseconds : null;
+    final positionChanged = targetPositionMs != _lastPersistedPositionMs;
+    if (!positionChanged && !_statsDirty) {
+      return Future<void>.value();
+    }
+    final slices = <_PersistSlice>{
+      if (positionChanged) _PersistSlice.playbackPosition,
+      if (_statsDirty) _PersistSlice.stats,
+    };
+    return _persistSlices(slices);
   }
 
   Future<void> persist() {
     _commitListeningTime();
-    _fullPersistenceRequested = true;
+    return _persistSlices(_allNonLyricSlices);
+  }
+
+  Future<void> _persistSlices(Iterable<_PersistSlice> slices) {
+    if (_prefs == null || slices.isEmpty) return Future<void>.value();
+    _pendingPersistSlices.addAll(slices);
     return _schedulePersistence();
   }
 
@@ -1606,92 +1938,127 @@ class MelodyState extends ChangeNotifier {
 
   Future<void> _drainPersistenceRequests() async {
     try {
-      while (_fullPersistenceRequested || _checkpointPersistenceRequested) {
-        if (_fullPersistenceRequested) {
-          _fullPersistenceRequested = false;
-          _checkpointPersistenceRequested = false;
-          await _writeAllState();
-        } else {
-          _checkpointPersistenceRequested = false;
-          await _writePlaybackCheckpoint();
-        }
+      while (_pendingPersistSlices.isNotEmpty) {
+        final batch = Set<_PersistSlice>.of(_pendingPersistSlices);
+        _pendingPersistSlices.clear();
+        await _writeSlices(batch);
       }
     } finally {
       _persistenceInFlight = null;
     }
   }
 
-  Future<void> _writePlaybackCheckpoint() async {
-    if (hasCurrent) {
-      await _prefs?.setInt('currentPositionMs', position.inMilliseconds);
-    } else {
-      await _prefs?.remove('currentPositionMs');
+  Future<void> _writeSlices(Set<_PersistSlice> slices) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    if (slices.contains(_PersistSlice.playlists)) {
+      final snapshot = List<MusicPlaylist>.of(playlists);
+      await _setPrefString(
+        prefs,
+        'playlists',
+        jsonEncode(snapshot.map((item) => item.toJson()).toList()),
+      );
     }
-    await _prefs?.setString('stats', jsonEncode(stats.toJson()));
-  }
-
-  Future<void> _writeAllState() async {
-    await _prefs?.setString(
-      'playlists',
-      jsonEncode(playlists.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'recent',
-      jsonEncode(recent.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'playQueue',
-      jsonEncode(queue.map((item) => item.toJson()).toList()),
-    );
-    if (hasCurrent) {
-      await _prefs?.setString('currentTrack', jsonEncode(current.toJson()));
-      await _prefs?.setInt('currentPositionMs', position.inMilliseconds);
-    } else {
-      await _prefs?.remove('currentTrack');
-      await _prefs?.remove('currentPositionMs');
+    if (slices.contains(_PersistSlice.recent)) {
+      final snapshot = List<Track>.of(recent);
+      _recentDirty = false;
+      await _setPrefString(
+        prefs,
+        'recent',
+        jsonEncode(snapshot.map((item) => item.toJson()).toList()),
+      );
     }
-    await _prefs?.setString('stats', jsonEncode(stats.toJson()));
-    await _prefs?.setString(
-      'recommendations',
-      jsonEncode(recommendations.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'newReleases',
-      jsonEncode(newReleases.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'recommendedPlaylists',
-      jsonEncode(recommendedPlaylists.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'topLists',
-      jsonEncode(topLists.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'cloudPlaylists',
-      jsonEncode(cloudPlaylists.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString(
-      'cloudHistory',
-      jsonEncode(cloudHistory.map((item) => item.toJson()).toList()),
-    );
-    await _prefs?.setString('hotSearches', jsonEncode(hotSearches));
-    await _prefs?.setString(
-      'likedTrackIds',
-      jsonEncode(likedTrackIds.toList()),
-    );
-    await _prefs?.setString('homeCardShapes', jsonEncode(homeCardShapes));
-    await _prefs?.setString(
-      'accountCache',
-      jsonEncode({
+    if (slices.contains(_PersistSlice.queue)) {
+      final snapshot = List<Track>.of(queue);
+      _queueDirty = false;
+      await _setPrefString(
+        prefs,
+        'playQueue',
+        jsonEncode(snapshot.map((item) => item.toJson()).toList()),
+      );
+    }
+    if (slices.contains(_PersistSlice.currentTrack)) {
+      if (hasCurrent) {
+        await _setPrefString(
+          prefs,
+          'currentTrack',
+          jsonEncode(current.toJson()),
+        );
+      } else {
+        await _removePref(prefs, 'currentTrack');
+      }
+    }
+    if (slices.contains(_PersistSlice.playbackPosition)) {
+      final targetPositionMs = hasCurrent ? position.inMilliseconds : null;
+      if (targetPositionMs != _lastPersistedPositionMs) {
+        if (targetPositionMs != null) {
+          await _setPrefInt(prefs, 'currentPositionMs', targetPositionMs);
+        } else {
+          await _removePref(prefs, 'currentPositionMs');
+        }
+        _lastPersistedPositionMs = targetPositionMs;
+      }
+    }
+    if (slices.contains(_PersistSlice.stats)) {
+      final snapshot = stats;
+      _statsDirty = false;
+      await _setPrefString(prefs, 'stats', jsonEncode(snapshot.toJson()));
+    }
+    if (slices.contains(_PersistSlice.recommendations)) {
+      final recsJson = jsonEncode(
+        recommendations.map((item) => item.toJson()).toList(),
+      );
+      final releasesJson = jsonEncode(
+        newReleases.map((item) => item.toJson()).toList(),
+      );
+      final recPlaylistsJson = jsonEncode(
+        recommendedPlaylists.map((item) => item.toJson()).toList(),
+      );
+      final topListsJson = jsonEncode(
+        topLists.map((item) => item.toJson()).toList(),
+      );
+      final hotSearchesJson = jsonEncode(hotSearches);
+      await _setPrefString(prefs, 'recommendations', recsJson);
+      await _setPrefString(prefs, 'newReleases', releasesJson);
+      await _setPrefString(prefs, 'recommendedPlaylists', recPlaylistsJson);
+      await _setPrefString(prefs, 'topLists', topListsJson);
+      await _setPrefString(prefs, 'hotSearches', hotSearchesJson);
+    }
+    if (slices.contains(_PersistSlice.cloudPlaylists)) {
+      final encoded = jsonEncode(
+        cloudPlaylists.map((item) => item.toJson()).toList(),
+      );
+      await _setPrefString(prefs, 'cloudPlaylists', encoded);
+    }
+    if (slices.contains(_PersistSlice.cloudHistory)) {
+      final encoded = jsonEncode(
+        cloudHistory.map((item) => item.toJson()).toList(),
+      );
+      await _setPrefString(prefs, 'cloudHistory', encoded);
+    }
+    if (slices.contains(_PersistSlice.likedTrackIds)) {
+      final encoded = jsonEncode(likedTrackIds.toList());
+      await _setPrefString(prefs, 'likedTrackIds', encoded);
+    }
+    if (slices.contains(_PersistSlice.homeCardShapes)) {
+      final encoded = jsonEncode(homeCardShapes);
+      await _setPrefString(prefs, 'homeCardShapes', encoded);
+    }
+    if (slices.contains(_PersistSlice.account)) {
+      final encoded = jsonEncode({
         'loggedIn': loggedIn,
         'userId': userId,
         'nickname': nickname,
         'avatarUrl': avatarUrl,
-      }),
-    );
-    await _prefs?.setString('dailyCacheDate', _dailyCacheDate);
-    await _persistLyricCache();
+      });
+      await _setPrefString(prefs, 'accountCache', encoded);
+    }
+    if (slices.contains(_PersistSlice.dailyCacheDate)) {
+      await _setPrefString(prefs, 'dailyCacheDate', _dailyCacheDate);
+    }
+    if (slices.contains(_PersistSlice.lyricCache)) {
+      await _persistLyricCache(prefs);
+    }
   }
 
   Future<void> _extractCoverColor(Track track) async {
@@ -1967,7 +2334,18 @@ class MelodyState extends ChangeNotifier {
 
   @override
   void dispose() {
-    persist();
+    _commitListeningTime();
+    final flushSlices = Set<_PersistSlice>.of(_pendingPersistSlices);
+    final targetPositionMs = hasCurrent ? position.inMilliseconds : null;
+    if (targetPositionMs != _lastPersistedPositionMs) {
+      flushSlices.add(_PersistSlice.playbackPosition);
+    }
+    if (_statsDirty) flushSlices.add(_PersistSlice.stats);
+    if (_queueDirty) flushSlices.add(_PersistSlice.queue);
+    if (_recentDirty) flushSlices.add(_PersistSlice.recent);
+    if (flushSlices.isNotEmpty) {
+      unawaited(_persistSlices(flushSlices));
+    }
     _saveTimer?.cancel();
     _messageTimer?.cancel();
     _positionSub?.cancel();
@@ -2015,6 +2393,9 @@ class MelodyScope extends InheritedNotifier<MelodyState> {
 
   static MelodyState of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MelodyScope>()!.notifier!;
+
+  static MelodyState? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MelodyScope>()?.notifier;
 
   static MelodyState read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<MelodyScope>()!.notifier!;

@@ -176,11 +176,65 @@ class MusicPlaylist {
   );
 }
 
+class LyricRubySpan {
+  const LyricRubySpan({
+    required this.text,
+    this.startIndex = 0,
+    this.endIndex,
+    this.wordSpan = 1,
+    this.start,
+    this.end,
+  });
+
+  final String text;
+  final int startIndex;
+  final int? endIndex;
+  final int wordSpan;
+  final Duration? start;
+  final Duration? end;
+
+  LyricRubySpan copyWith({
+    String? text,
+    int? startIndex,
+    int? endIndex,
+    int? wordSpan,
+    Duration? start,
+    Duration? end,
+  }) => LyricRubySpan(
+    text: text ?? this.text,
+    startIndex: startIndex ?? this.startIndex,
+    endIndex: endIndex ?? this.endIndex,
+    wordSpan: wordSpan ?? this.wordSpan,
+    start: start ?? this.start,
+    end: end ?? this.end,
+  );
+}
+
 class LyricWord {
-  const LyricWord(this.text, this.start, this.end);
+  const LyricWord(
+    this.text,
+    this.start,
+    this.end, {
+    this.ruby = const [],
+  });
   final String text;
   final Duration start;
   final Duration end;
+  final List<LyricRubySpan> ruby;
+
+  String get rubyText => ruby.map((span) => span.text).join();
+
+  LyricWord copyWith({
+    String? text,
+    Duration? start,
+    Duration? end,
+    List<LyricRubySpan>? ruby,
+  }) => LyricWord(
+    text ?? this.text,
+    start ?? this.start,
+    end ?? this.end,
+    ruby: ruby ?? this.ruby,
+  );
 }
 
 class LyricLine {
@@ -190,11 +244,13 @@ class LyricLine {
     required this.text,
     this.translation,
     this.words = const [],
+    this.ruby = const [],
     this.isInterlude = false,
     this.agent,
     this.alignRight = false,
     this.backgroundText,
     this.backgroundWords = const [],
+    this.backgroundRuby = const [],
     this.backgroundTranslation,
   });
   final Duration start;
@@ -202,12 +258,40 @@ class LyricLine {
   final String text;
   final String? translation;
   final List<LyricWord> words;
+  final List<LyricRubySpan> ruby;
   final bool isInterlude;
   final String? agent;
   final bool alignRight;
   final String? backgroundText;
   final List<LyricWord> backgroundWords;
+  final List<LyricRubySpan> backgroundRuby;
   final String? backgroundTranslation;
+
+  bool get hasRuby =>
+      ruby.isNotEmpty ||
+      backgroundRuby.isNotEmpty ||
+      words.any((word) => word.ruby.isNotEmpty) ||
+      backgroundWords.any((word) => word.ruby.isNotEmpty);
+
+  Duration get effectiveEnd {
+    Duration? latestWordEnd;
+    for (final word in words) {
+      if (word.end > word.start &&
+          (latestWordEnd == null || word.end > latestWordEnd)) {
+        latestWordEnd = word.end;
+      }
+    }
+    for (final word in backgroundWords) {
+      if (word.end > word.start &&
+          (latestWordEnd == null || word.end > latestWordEnd)) {
+        latestWordEnd = word.end;
+      }
+    }
+    return latestWordEnd ?? end;
+  }
+
+  bool isVocalActiveAt(Duration position) =>
+      !isInterlude && position >= start && position < effectiveEnd;
 }
 
 class ListeningStats {

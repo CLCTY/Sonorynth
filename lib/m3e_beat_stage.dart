@@ -429,8 +429,8 @@ class _PaletteGradientPainter extends CustomPainter {
     );
   }
 
-  static const _columns = 13;
-  static const _rows = 19;
+  static const _columns = 11;
+  static const _rows = 15;
   static const _vertexCount = _columns * _rows;
   static const _paletteTransitionDuration = 1.4;
   static const _imageTransitionDuration = 1.4;
@@ -501,21 +501,18 @@ class _PaletteGradientPainter extends CustomPainter {
             neutral
                 ? 0
                 : subdued
-                ? (hsl.saturation * 1.16).clamp(0, .36)
-                : (hsl.saturation * 1.35).clamp(.45, .94),
+                ? (hsl.saturation * 1.15).clamp(0, .36)
+                : (hsl.saturation * 1.35).clamp(.65, .98),
           )
           .withLightness(
-            // Map rather than clamp: preserve tonal variation between colours.
-            ((dark ? .12 : .66) +
-                    hsl.lightness * (dark ? .27 : .26) +
-                    (index.isEven ? -.035 : .035))
-                .clamp(dark ? .10 : .64, dark ? .42 : .94),
+            dark
+                ? (0.34 + hsl.lightness * 0.16 + (index.isEven ? -.025 : .025))
+                      .clamp(0.26, 0.46)
+                : (0.72 + hsl.lightness * 0.18 + (index.isEven ? -.025 : .025))
+                      .clamp(0.68, 0.90),
           )
           .toColor();
-      // Light mode previously mixed nearly half of the album colour away once
-      // the later surface veils were applied. Keep the same field and draw
-      // count, but retain more of the source palette so it reads clearly.
-      tuned.add(Color.lerp(fieldBase, adjusted, dark ? .92 : .94)!);
+      tuned.add(Color.lerp(fieldBase, adjusted, dark ? .95 : .95)!);
     }
     if (tuned.length == 1) {
       final hsl = HSLColor.fromColor(tuned.first);
@@ -554,13 +551,11 @@ class _PaletteGradientPainter extends CustomPainter {
     final saturation = neutral
         ? 0.0
         : subdued
-        ? 1.0
-        : 3.0;
-    // AMLL's album preprocessing combines contrast .4, saturation 3,
-    // contrast 1.7, then brightness .75, as used by SPlayer's renderer.
-    const exposure = .75;
-    final brightness = (neutral || subdued ? 1.0 : .68) * exposure;
-    final offset = neutral || subdued ? 0.0 : 40.96 * exposure;
+        ? 1.05
+        : 1.40;
+    final exposure = dark ? .82 : .94;
+    final brightness = (neutral || subdued ? 1.0 : .82) * exposure;
+    final offset = neutral || subdued ? 0.0 : (dark ? 10.0 : 16.0);
     final inverse = 1 - saturation;
     final red = .30 * inverse;
     final green = .59 * inverse;
@@ -642,25 +637,24 @@ class _PaletteGradientPainter extends CustomPainter {
     int layer,
   ) {
     final aspect = size.width / size.height;
-    seconds *= 1.25;
+    seconds *= 1.15;
     final cropX = aspect < 1 ? aspect : 1.0;
     final cropY = aspect > 1 ? 1 / aspect : 1.0;
     final zoom = switch (layer) {
-      0 => .92,
-      1 => .64,
-      _ => .45,
+      0 => .82,
+      1 => .58,
+      _ => .44,
     };
     final driftX = switch (layer) {
-      0 => 0.0,
-      1 => -.14 + math.sin(seconds * .041 + _unit(37) * 5) * .045,
-      _ => .13 + math.cos(seconds * .052 + _unit(39) * 5) * .038,
+      0 => math.sin(seconds * .042 + _unit(33) * 5) * .045,
+      1 => -.12 + math.sin(seconds * .036 + _unit(37) * 5) * .045,
+      _ => .12 + math.cos(seconds * .040 + _unit(39) * 5) * .038,
     };
     final driftY = switch (layer) {
-      0 => 0.0,
-      1 => -.10 + math.cos(seconds * .036 + _unit(43) * 5) * .040,
-      _ => .15 + math.sin(seconds * .047 + _unit(47) * 5) * .042,
+      0 => math.cos(seconds * .038 + _unit(35) * 5) * .045,
+      1 => -.08 + math.cos(seconds * .032 + _unit(43) * 5) * .040,
+      _ => .12 + math.sin(seconds * .036 + _unit(47) * 5) * .040,
     };
-    // Fixed orientation: motion comes from local advection, not a spinning cover.
     final angle = _unit(23 + layer * 13) * math.pi * 2;
     final sinAngle = math.sin(angle);
     final cosAngle = math.cos(angle);
@@ -672,18 +666,20 @@ class _PaletteGradientPainter extends CustomPainter {
       final v = y / (_rows - 1);
       for (var x = 0; x < _columns; x++) {
         final u = x / (_columns - 1);
-        // A single smooth mesh warp carries the artwork colours together.
-        // Opposite bends produce broad flowing folds without stacked spins.
-        final bend = math.sin((v - .5) * math.pi * 2 + seconds * .36) * .24;
-        final du = (u - .5 + bend) * cropX;
-        final dv =
-            (v - .5 + math.sin(u * math.pi * 2 - seconds * .29) * .16) * cropY;
+        final bendU =
+            math.sin((v - .5) * math.pi * 2.0 + seconds * .32) * .22 +
+            math.cos((u + v) * math.pi * 2.2 - seconds * .26) * .09;
+        final bendV =
+            math.sin((u - .5) * math.pi * 2.0 - seconds * .28) * .18 +
+            math.sin((u - v) * math.pi * 2.2 + seconds * .24) * .08;
+        final du = (u - .5 + bendU) * cropX;
+        final dv = (v - .5 + bendV) * cropY;
         final rotateU = cosAngle * du - sinAngle * dv;
         final rotateV = sinAngle * du + cosAngle * dv;
         final rippleU =
-            math.sin(v * math.pi * 2.0 + seconds * .43 + _unit(29) * 5) * .10;
+            math.sin(v * math.pi * 2.0 + seconds * .36 + _unit(29) * 5) * .09;
         final rippleV =
-            math.cos(u * math.pi * 2.0 - seconds * .37 + _unit(31) * 5) * .09;
+            math.cos(u * math.pi * 2.0 - seconds * .32 + _unit(31) * 5) * .08;
         final sampleU = .5 + rotateU * zoom + rippleU + driftX;
         final sampleV = .5 + rotateV * zoom + rippleV + driftY;
         _textureCoordinates![vertex * 2] = sampleU * sourceWidth;
@@ -697,51 +693,110 @@ class _PaletteGradientPainter extends CustomPainter {
     final paletteMix = _ease(
       (seconds - paletteTransitionStart) / _paletteTransitionDuration,
     );
-    final backdrop = _neutral ? (dark ? Colors.black : Colors.white) : base;
+    final fieldCount = math.min(_fromField.length, _toField.length);
     final colors = <Color>[
-      for (final index in [0, 2, 4])
-        Color.lerp(
-          backdrop,
-          Color.lerp(_fromField[index], _toField[index], paletteMix)!,
-          dark ? .82 : .74,
-        )!,
+      for (var i = 0; i < fieldCount; i++)
+        Color.lerp(_fromField[i], _toField[i], paletteMix)!,
     ];
-    final phase = _unit(7) * math.pi * 2;
-    final driftX = math.sin(seconds * .48 + phase) * size.width * .32;
-    final driftY = math.cos(seconds * .38 + phase) * size.height * .16;
+    if (colors.isEmpty) return;
+
     final bounds = Offset.zero & size;
+    final shortest = size.shortestSide;
+    final phase = _unit(7) * math.pi * 2;
 
-    // The shader interpolates at screen resolution. Vertex colours made the
-    // moving field look coarse and produced visible contours around the glow.
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(-size.width * .32 + driftX, -size.height * .20 + driftY),
-          Offset(size.width * 1.32 + driftX, size.height * 1.20 + driftY),
-          [colors[0], colors[0], colors[1], colors[2]],
-          const [0, .18, .60, 1],
-        ),
-    );
+    // 1. Deep calm velvety nocturnal base so colors pop out against night sky.
+    final primeColor = colors.first;
+    final ambientBase = _neutral
+        ? (dark ? const Color(0xff060408) : const Color(0xfff6f6f6))
+        : (dark
+              ? Color.lerp(const Color(0xff060309), primeColor, .10)!
+              : Color.lerp(const Color(0xfff5f5f8), primeColor, .12)!);
+    canvas.drawRect(bounds, Paint()..color = ambientBase);
 
-    final lightX = math.sin(seconds * .62 + phase + 1.1) * size.width * .58;
-    final light = Colors.white;
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(-size.width * .85 + lightX, -size.height * .18),
-          Offset(size.width * 1.35 + lightX, size.height * 1.18),
-          [
-            light.withValues(alpha: 0),
-            light.withValues(alpha: dark ? .035 : .025),
-            light.withValues(alpha: dark ? .20 : .13),
-            light.withValues(alpha: dark ? .035 : .025),
-            light.withValues(alpha: 0),
-          ],
-          const [0, .25, .50, .75, 1],
-        ),
-    );
+    // 2. Multi-Orb Liquid Lava Flow:
+    // 4 organically drifting fluid orbs stretched along their
+    // instantaneous velocity vector. Screen blend mode in dark mode creates
+    // radiant, jewel-like liquid glow (Apple Music / AMLL nebula style).
+    for (var i = 0; i < 4; i++) {
+      final salt = 13 + i * 29;
+      final p = phase + _unit(salt) * math.pi * 2 + i * 1.57;
+      // Very gentle, slow speeds (25 ~ 45s cycle) for calm meditative liquid drift.
+      final speedX = .095 + (i % 2) * .035 + (i ~/ 2) * .02;
+      final speedY = .082 + ((i + 1) % 2) * .035 + (i ~/ 2) * .02;
+
+      final anchorX = switch (i) {
+        0 => .30,
+        1 => .74,
+        2 => .32,
+        _ => .68,
+      };
+      final anchorY = switch (i) {
+        0 => .30,
+        1 => .36,
+        2 => .72,
+        _ => .68,
+      };
+
+      // Dual-frequency Lissajous drift
+      final posX =
+          anchorX +
+          math.sin(seconds * speedX + p) * .26 +
+          math.cos(seconds * (speedX * .68) - p * .7) * .10;
+      final posY =
+          anchorY +
+          math.cos(seconds * speedY + p * 1.1) * .24 +
+          math.sin(seconds * (speedY * .64) + p * .8) * .10;
+      final center = Offset(posX * size.width, posY * size.height);
+
+      // Localized fluid radius: ~0.85 ~ 1.18x shortestSide ensures true contrast
+      // between colored glowing liquid blobs and dark nocturnal voids.
+      final radius = shortest * (.85 + .22 * math.sin(seconds * .14 + p));
+
+      // Elongate orb along its velocity direction to create fluid droplet / streak shape.
+      final velX = math.cos(seconds * speedX + p) * speedX;
+      final velY = -math.sin(seconds * speedY + p * 1.1) * speedY;
+      final flowAngle = math.atan2(velY, velX);
+      final elongation = 1.35 + .25 * math.sin(seconds * .16 + p);
+
+      final matrix = Matrix4.identity()
+        ..translateByDouble(center.dx, center.dy, 0.0, 1.0)
+        ..rotateZ(flowAngle)
+        ..scaleByDouble(elongation, 1.0 / elongation, 1.0, 1.0)
+        ..translateByDouble(-center.dx, -center.dy, 0.0, 1.0);
+
+      // Soft progressive color breathing between adjacent album tones.
+      final colorIdx = i % colors.length;
+      final nextIdx = (i + 1) % colors.length;
+      final colorDrift = .5 + .5 * math.sin(seconds * .08 + p);
+      final orbColor = Color.lerp(
+        colors[colorIdx],
+        colors[nextIdx],
+        colorDrift * .55,
+      )!;
+
+      final coreAlpha = dark
+          ? (i == 0 ? .74 : (i == 1 ? .62 : .54))
+          : (i == 0 ? .55 : (i == 1 ? .45 : .38));
+
+      canvas.drawRect(
+        bounds,
+        Paint()
+          ..blendMode = BlendMode.srcOver
+          ..shader = ui.Gradient.radial(
+            center,
+            radius,
+            [
+              orbColor.withValues(alpha: coreAlpha),
+              orbColor.withValues(alpha: coreAlpha * .60),
+              orbColor.withValues(alpha: coreAlpha * .18),
+              Colors.transparent,
+            ],
+            const [0.0, 0.35, 0.72, 1.0],
+            TileMode.clamp,
+            matrix.storage,
+          ),
+      );
+    }
   }
 
   void _drawTexture(
@@ -786,9 +841,9 @@ class _PaletteGradientPainter extends CustomPainter {
     double seconds,
     double opacity,
   ) {
-    // Keep artwork texture as moving colour variation, not a recognisable
-    // full-screen copy of the cover.
-    const weights = <double>[1.0];
+    // Two counter-drifting blurred artwork layers create organic liquid colour
+    // flow directly from the blurred cover image.
+    const weights = <double>[0.85, 0.55];
     for (var layer = 0; layer < weights.length; layer++) {
       _drawTexture(
         canvas,
@@ -796,7 +851,7 @@ class _PaletteGradientPainter extends CustomPainter {
         source,
         shader,
         seconds,
-        opacity * weights[layer] * (dark ? .12 : .08),
+        opacity * weights[layer] * (dark ? .34 : .24),
         layer,
       );
     }
@@ -838,13 +893,6 @@ class _PaletteGradientPainter extends CustomPainter {
         );
       }
     }
-
-    // AMLL is intentionally very saturated. A light theme-aware veil makes
-    // this version one step quieter while keeping the flowing field obvious.
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = Colors.black.withValues(alpha: dark ? .06 : 0),
-    );
   }
 
   @override
