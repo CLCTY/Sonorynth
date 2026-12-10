@@ -24,36 +24,44 @@ class QqLyricCandidate {
 /// Anonymous QQ Music lyric lookup. Audio still comes from the current source.
 class QqMusicLyrics {
   static final _endpoint = Uri.parse('https://u.y.qq.com/cgi-bin/musicu.fcg');
-  static final _random = Random();
 
   static String _base64(String text) => base64Encode(utf8.encode(text));
+
+  static String cleanSearchQuery(String text) => text
+      .replaceAll(RegExp(r'[(（\[【][^)）\]】]*[)）\]】]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   Future<Map<String, dynamic>> _request(
     String module,
     String method,
     Map<String, Object> param, {
-    bool liteSearch = false,
+    bool desktopSearch = false,
   }) async {
-    final comm = <String, Object>{
-      'ct': 11,
-      'cv': liteSearch ? '1003006' : 14090008,
-      'v': liteSearch ? '1003006' : 14090008,
-      'chid': '10003505',
-      'os_ver': '15',
-      'phonetype': '24122RKC7C',
-      'tmeAppID': liteSearch ? 'qqmusiclight' : 'qqmusic',
-      'nettype': 'NETWORK_WIFI',
-      'udid': '0',
-      'OpenUDID': '0',
-      'QIMEI36': '0',
-      'uin': '0',
-    };
+    final comm = desktopSearch
+        ? const <String, Object>{'ct': '19', 'cv': '1859', 'uin': '0'}
+        : const <String, Object>{
+            'ct': 11,
+            'cv': 14090008,
+            'v': 14090008,
+            'chid': '10003505',
+            'os_ver': '15',
+            'phonetype': '24122RKC7C',
+            'tmeAppID': 'qqmusic',
+            'nettype': 'NETWORK_WIFI',
+            'udid': '0',
+            'OpenUDID': '0',
+            'QIMEI36': '0',
+            'uin': '0',
+          };
     final response = await http
         .post(
           _endpoint,
-          headers: const {
+          headers: {
             'Content-Type': 'application/json',
-            'User-Agent': 'QQMusic 14090008(android 15)',
+            'User-Agent': desktopSearch
+                ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                : 'QQMusic 14090008(android 15)',
             'Referer': 'https://y.qq.com',
             'Cookie': 'tmeLoginType=-1;',
           },
@@ -77,33 +85,27 @@ class QqMusicLyrics {
     return Map<String, dynamic>.from(request['data'] as Map);
   }
 
-  Future<List<QqLyricCandidate>> search(String keyword, {int limit = 5}) async {
-    final query = keyword.trim();
-    if (query.isEmpty) return const [];
-    // The mobile search API expects a large decimal request identifier.
-    final searchId =
-        (1 + _random.nextInt(20)) * 18014398509481984 +
-        _random.nextInt(4194305) * 4294967296 +
-        DateTime.now().millisecondsSinceEpoch % 86400000;
+  Future<List<QqLyricCandidate>> _searchOnce(
+    String query, {
+    required int limit,
+  }) async {
     final data = await _request(
       'music.search.SearchCgiService',
-      'DoSearchForQQMusicLite',
+      'DoSearchForQQMusicDesktop',
       {
-        'search_id': '$searchId',
-        'remoteplace': 'search.android.keyboard',
-        'query': query,
-        'page_num': 1,
-        'num_per_page': limit.clamp(1, 20),
-        'search_type': 0,
-        'highlight': 0,
-        'nqc_flag': 0,
-        'page_id': 1,
         'grp': 1,
+        'num_per_page': limit.clamp(1, 20),
+        'page_num': 1,
+        'query': query,
+        'search_type': 0,
       },
-      liteSearch: true,
+      desktopSearch: true,
     );
     final body = data['body'];
-    final songs = body is Map ? body['item_song'] : null;
+    final songContainer = body is Map ? body['song'] : null;
+    final songs = songContainer is Map && songContainer['list'] is List
+        ? songContainer['list']
+        : (body is Map ? body['item_song'] : null);
     if (songs is! List) return const [];
     return songs
         .whereType<Map>()
@@ -119,9 +121,10 @@ class QqMusicLyrics {
               : '';
           final album = song['album'];
           final seconds = song['interval'];
+          final rawTitle = '${song['title'] ?? song['name'] ?? ''}'.trim();
           final track = Track(
             id: 'qq:$id',
-            title: '${song['title'] ?? ''}',
+            title: rawTitle,
             artist: artist,
             album: album is Map ? '${album['name'] ?? ''}' : '',
             coverUrl: '',
@@ -136,45 +139,115 @@ class QqMusicLyrics {
         .toList();
   }
 
+  Future<List<QqLyricCandidate>> search(String keyword, {int limit = 5}) async {
+    final query = keyword.trim();
+    if (query.isEmpty) return const [];
+    final first = await _searchOnce(query, limit: limit);
+    if (first.isNotEmpty) return first;
+    final cleaned = cleanSearchQuery(query);
+    if (cleaned.isEmpty || cleaned == query) return const [];
+    return _searchOnce(cleaned, limit: limit);
+  }
+
   static String _normal(String text) => text
       .toLowerCase()
-      .replaceAll(RegExp(r'[(（][^)）]*[)）]'), '')
+      .replaceAll(RegExp(r'[(（\[【][^)）\]】]*[)）\]】]'), '')
       .replaceAll(RegExp(r'[\s\p{P}\p{S}]+', unicode: true), '');
 
-  /// Reject weak fuzzy matches so unrelated songs never silently replace lyrics.
-  Future<QqLyricCandidate?> bestMatch(Track track) async {
-    final candidates = await search(
-      '${track.title} ${track.artist}',
-      limit: 10,
-    );
+  static List<String> _artistTokens(String artist) => artist
+      .split(RegExp(r'\s*(?:/|,|、|&|feat\.?|ft\.?)\s*', caseSensitive: false))
+      .map(_normal)
+      .where((token) => token.isNotEmpty)
+      .toList();
+
+  static final _editionMarker = RegExp(
+    r'(live|现场|演唱会|dj|remix|伴奏|纯音乐|instrumental|翻唱|cover|变速|slowed|sped\s*up)',
+    caseSensitive: false,
+  );
+
+  static QqLyricCandidate? pickBestCandidate(
+    Track track,
+    List<QqLyricCandidate> candidates,
+  ) {
     final title = _normal(track.title);
-    final artist = _normal(track.artist);
     if (title.isEmpty) return null;
+    final artistTokens = _artistTokens(track.artist);
+    final artistJoined = _normal(track.artist);
+    final targetHasEdition = _editionMarker.hasMatch(track.title);
+    final seconds = track.duration.inSeconds;
+
     QqLyricCandidate? best;
     var bestScore = -1;
     for (final candidate in candidates) {
       final otherTitle = _normal(candidate.track.title);
-      final otherArtist = _normal(candidate.track.artist);
-      if (otherTitle != title ||
-          (artist.isNotEmpty &&
-              !otherArtist.contains(artist) &&
-              (otherArtist.isEmpty || !artist.contains(otherArtist)))) {
-        continue;
-      }
-      final seconds = track.duration.inSeconds;
-      final delta = (seconds - candidate.track.duration.inSeconds).abs();
-      if (seconds > 0 && candidate.track.duration.inSeconds > 0 && delta > 20) {
-        continue;
-      }
+      if (otherTitle.isEmpty) continue;
+      final exactTitle = otherTitle == title;
+      final containsTitle =
+          !exactTitle &&
+          min(otherTitle.length, title.length) >= 2 &&
+          (otherTitle.contains(title) || title.contains(otherTitle));
+      if (!exactTitle && !containsTitle) continue;
+
+      final candHasEdition = _editionMarker.hasMatch(candidate.track.title);
+      if (candHasEdition && !targetHasEdition) continue;
+
+      final otherArtistJoined = _normal(candidate.track.artist);
+      final otherArtistTokens = _artistTokens(candidate.track.artist);
+      final exactArtist =
+          artistJoined.isNotEmpty && otherArtistJoined == artistJoined;
+      final tokenArtistMatch =
+          artistTokens.isEmpty ||
+          artistTokens.any(
+            (token) => otherArtistTokens.any(
+              (other) =>
+                  other == token ||
+                  other.contains(token) ||
+                  token.contains(other),
+            ),
+          );
+
+      final candSeconds = candidate.track.duration.inSeconds;
+      final hasBothDurations = seconds > 0 && candSeconds > 0;
+      final delta = hasBothDurations ? (seconds - candSeconds).abs() : 0;
+      if (hasBothDurations && delta > 20) continue;
+
+      // Allow exact title + tight duration match even when artist script/alias
+      // differs (e.g. Simplified vs Traditional Chinese or JP vs EN artist name).
+      final durationFallback = exactTitle && hasBothDurations && delta <= 8;
+      if (!tokenArtistMatch && !durationFallback) continue;
+
       final score =
-          (otherArtist == artist ? 100 : 50) +
-          (seconds > 0 ? max(0, 20 - delta) : 0);
+          (exactTitle ? 120 : 50) +
+          (exactArtist
+              ? 100
+              : tokenArtistMatch
+              ? 65
+              : 15) +
+          (hasBothDurations ? max<int>(0, 20 - delta) : 0);
       if (score > bestScore) {
-        bestScore = score.toInt();
+        bestScore = score;
         best = candidate;
       }
     }
     return best;
+  }
+
+  /// Reject weak fuzzy matches so unrelated songs never silently replace lyrics.
+  Future<QqLyricCandidate?> bestMatch(Track track) async {
+    final primaryQuery = '${track.title} ${track.artist}'.trim();
+    final candidates = await search(primaryQuery, limit: 10);
+    final match = pickBestCandidate(track, candidates);
+    if (match != null) return match;
+
+    final cleanedTitle = cleanSearchQuery(track.title);
+    final firstArtist = track.artist
+        .split(RegExp(r'\s*(?:/|,|、|&)\s*'))
+        .first
+        .trim();
+    final fallbackQuery = '$cleanedTitle $firstArtist'.trim();
+    if (fallbackQuery.isEmpty || fallbackQuery == primaryQuery) return null;
+    final fallbackCandidates = await search(fallbackQuery, limit: 10);
+    return pickBestCandidate(track, fallbackCandidates);
   }
 
   Future<QqLyricResult> lyrics(QqLyricCandidate candidate) async {
@@ -210,8 +283,14 @@ class QqMusicLyrics {
     }
 
     final main = decode(data['lyric']);
-    final qrc = data['qrc_t'] != 0 ? main : '';
-    var lrc = data['qrc_t'] == 0 ? main : '';
+    final qrcTimestamp = data['qrc_t'];
+    final hasQrc =
+        (qrcTimestamp is num && qrcTimestamp != 0) ||
+        (qrcTimestamp is String &&
+            qrcTimestamp.isNotEmpty &&
+            qrcTimestamp != '0');
+    final qrc = hasQrc ? main : '';
+    var lrc = hasQrc ? '' : main;
     if (qrc.isNotEmpty && lrc.isEmpty) {
       try {
         final plain = await _request(module, method, {

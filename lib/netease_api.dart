@@ -618,12 +618,34 @@ class NeteaseApi {
       }();
     }
 
+    Future<QqLyricCandidate?>? resolvedQqMatchFuture;
+    Future<QqLyricCandidate?> resolveQqMatch() {
+      if (track == null) return Future.value(null);
+      return resolvedQqMatchFuture ??= () async {
+        try {
+          return await _qqLyrics.bestMatch(track);
+        } catch (_) {
+          return null;
+        }
+      }();
+    }
+
     Future<LyricsPayload?> fetchForSource(LyricSource source) async {
       switch (source) {
         case LyricSource.amll:
           final songId = await resolveNeteaseId();
-          if (songId == null || songId.isEmpty) return null;
-          final ttml = await _amllLyrics(songId);
+          var ttml = songId != null && songId.isNotEmpty
+              ? await _amllLyrics(songId)
+              : '';
+          if (ttml.isEmpty && track != null && includeQqFallback) {
+            final qqMatch = await resolveQqMatch();
+            if (qqMatch != null) {
+              ttml = await _amllLyrics(
+                '${qqMatch.songId}',
+                directory: 'qq-lyrics',
+              );
+            }
+          }
           if (ttml.isEmpty) return null;
           return LyricsPayload(
             ttml: ttml,
@@ -640,7 +662,7 @@ class NeteaseApi {
           );
         case LyricSource.qq:
           if (track == null) return null;
-          final qq = await _bestQqLyrics(track);
+          final qq = await _bestQqLyrics(track, prematched: await resolveQqMatch());
           return qq?.withSelectionMetadata(
             sourceOrder: orderIds,
             preferWordSynced: preferWordSynced,
@@ -695,9 +717,12 @@ class NeteaseApi {
     );
   }
 
-  Future<LyricsPayload?> _bestQqLyrics(Track track) async {
+  Future<LyricsPayload?> _bestQqLyrics(
+    Track track, {
+    QqLyricCandidate? prematched,
+  }) async {
     try {
-      final match = await _qqLyrics.bestMatch(track);
+      final match = prematched ?? await _qqLyrics.bestMatch(track);
       if (match == null) return null;
       final result = await _qqLyrics.lyrics(match);
       if (!result.isNotEmpty) return null;
@@ -712,19 +737,24 @@ class NeteaseApi {
     }
   }
 
-  Future<String> _amllLyrics(String id) async {
-    if (_amllFetcher != null) return _amllFetcher(id);
+  Future<String> _amllLyrics(
+    String id, {
+    String directory = 'ncm-lyrics',
+  }) async {
+    if (_amllFetcher != null) {
+      if (directory != 'ncm-lyrics') return '';
+      return _amllFetcher(id);
+    }
     final encoded = Uri.encodeComponent(id);
     final urls = <String>[
-      'https://amll-ttml-db.gbclstudio.cn/ncm-lyrics/$encoded.ttml',
-      'https://amll.mirror.dimeta.top/api/db/ncm-lyrics/$encoded.ttml',
-      'https://amlldb.bikonoo.com/ncm-lyrics/$encoded.ttml',
+      'https://amll-ttml-db.gbclstudio.cn/$directory/$encoded.ttml',
+      'https://amlldb.bikonoo.com/$directory/$encoded.ttml',
     ];
     for (final url in urls) {
       try {
         final response = await http
             .get(Uri.parse(url))
-            .timeout(const Duration(seconds: 2));
+            .timeout(const Duration(seconds: 3));
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
           final document = extractTtmlDocument(
             decodeTtmlBytes(response.bodyBytes),
@@ -732,7 +762,7 @@ class NeteaseApi {
           if (document.isNotEmpty) return document;
         }
       } catch (_) {
-        // Continue to the next community mirror after two seconds.
+        // Continue to the next community mirror.
       }
     }
     return '';
@@ -740,12 +770,18 @@ class NeteaseApi {
 
   Future<List<LyricChoice>> searchLyrics(
     String keyword, {
-    int limit = 5,
+    int limit = 8,
     Track? preferredTrack,
   }) async {
     List<Track> searched = const [];
     try {
       searched = await search(keyword, limit: limit);
+      if (searched.isEmpty) {
+        final cleaned = QqMusicLyrics.cleanSearchQuery(keyword);
+        if (cleaned.isNotEmpty && cleaned != keyword.trim()) {
+          searched = await search(cleaned, limit: limit);
+        }
+      }
     } catch (_) {
       // The preferred track and QQ search remain available.
     }
@@ -792,36 +828,54 @@ class NeteaseApi {
         }
       }),
     );
-    final qqFuture = _searchQqLyrics(keyword);
+    final qqFuture = _searchQqLyrics(keyword, limit: limit);
     final grouped = await choicesFuture;
     final qq = await qqFuture;
     return [...grouped.expand((choices) => choices), ...qq];
   }
 
-  Future<List<LyricChoice>> _searchQqLyrics(String keyword) async {
+  Future<List<LyricChoice>> _searchQqLyrics(
+    String keyword, {
+    int limit = 8,
+  }) async {
     try {
-      final candidates = await _qqLyrics.search(keyword, limit: 5);
+      final candidates = await _qqLyrics.search(keyword, limit: limit);
       final choices = await Future.wait(
         candidates.map((candidate) async {
           try {
-            final result = await _qqLyrics.lyrics(candidate);
-            if (!result.isNotEmpty) return null;
-            return LyricChoice(
-              track: candidate.track,
-              payload: LyricsPayload(
-                qrc: result.qrc,
-                lrc: result.lrc,
-                translation: result.translation,
-              ),
-              source: result.qrc.isNotEmpty ? 'QQ音乐 QRC' : 'QQ音乐 LRC',
-              sourceType: LyricSource.qq,
+            final lyricFuture = _qqLyrics.lyrics(candidate);
+            final amllFuture = _amllLyrics(
+              '${candidate.songId}',
+              directory: 'qq-lyrics',
             );
+            final result = await lyricFuture;
+            final amllTtml = await amllFuture;
+            return <LyricChoice>[
+              if (amllTtml.isNotEmpty)
+                LyricChoice(
+                  track: candidate.track,
+                  payload: LyricsPayload(ttml: amllTtml),
+                  source: '${LyricSource.amll.label} (QQ)',
+                  sourceType: LyricSource.amll,
+                ),
+              if (result.isNotEmpty)
+                LyricChoice(
+                  track: candidate.track,
+                  payload: LyricsPayload(
+                    qrc: result.qrc,
+                    lrc: result.lrc,
+                    translation: result.translation,
+                  ),
+                  source: result.qrc.isNotEmpty ? 'QQ音乐 QRC' : 'QQ音乐 LRC',
+                  sourceType: LyricSource.qq,
+                ),
+            ];
           } catch (_) {
-            return null;
+            return const <LyricChoice>[];
           }
         }),
       );
-      return choices.whereType<LyricChoice>().toList();
+      return choices.expand((items) => items).toList();
     } catch (_) {
       return const [];
     }

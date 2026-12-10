@@ -8683,19 +8683,7 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
     final now = nowDuration.inMilliseconds;
     final start = widget.word.start.inMilliseconds;
     final end = widget.word.end.inMilliseconds;
-    if (now < start) return false;
-    if (now < end) return true;
-    final lastWin = karaokeLetterWindow(
-      widget.word,
-      _latinLetterCount - 1,
-      _latinLetterCount,
-    );
-    final lastDy = lyricWordFloatOffset(
-      nowDuration,
-      LyricWord('', lastWin.start, lastWin.end),
-      background: widget.background,
-    );
-    return lastDy.abs() >= 0.05;
+    return now >= start && now < end;
   }
 
   @override
@@ -8736,7 +8724,7 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
     final nextActive = now >= start && now < end;
     final nextPlayed = now >= end;
     final nextLetterSweep = _isLatinSweepInMotion(nowDuration);
-    final nextFloatDy = widget.tracking && !nextLetterSweep
+    final nextFloatDy = widget.tracking
         ? lyricWordFloatOffset(
             nowDuration,
             widget.word,
@@ -8843,49 +8831,40 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
         : scope.normalWeight;
 
     if (letterSweepActive && _latinChars.isNotEmpty) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          for (final item in _latinChars)
-            if (item.letterIndex < 0)
-              Text(
-                item.char,
-                style: style.copyWith(
-                  color: played ? playedColor : unplayedColor,
-                  fontWeight: wordWeight,
-                ),
-              )
-            else
-              () {
-                final win = karaokeLetterWindow(
-                  widget.word,
-                  item.letterIndex,
-                  _latinLetterCount,
-                );
-                final subWord = LyricWord(item.char, win.start, win.end);
-                final t = lyricWordColorProgress(currentPos, subWord);
-                final dy = lyricWordFloatOffset(
-                  currentPos,
-                  subWord,
-                  background: widget.background,
-                );
-                final letterActive =
-                    currentPos >= win.start && currentPos < win.end;
-                final glow = letterActive
-                    ? t
-                    : (dy.abs() > 0.1
-                          ? (dy.abs() / 2.0).clamp(0.0, 1.0)
-                          : 0.0);
-                final letterColor = t <= 0.0
-                    ? unplayedColor
-                    : t >= 1.0
-                    ? playedColor
-                    : Color.lerp(unplayedColor, playedColor, t)!;
-                return Transform.translate(
-                  offset: Offset(0, dy),
-                  child: Text(
+      return Transform.translate(
+        offset: Offset(0, floatDy),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            for (final item in _latinChars)
+              if (item.letterIndex < 0)
+                Text(
+                  item.char,
+                  style: style.copyWith(
+                    color: played ? playedColor : unplayedColor,
+                    fontWeight: wordWeight,
+                  ),
+                )
+              else
+                () {
+                  final win = karaokeLetterWindow(
+                    widget.word,
+                    item.letterIndex,
+                    _latinLetterCount,
+                  );
+                  final subWord = LyricWord(item.char, win.start, win.end);
+                  final t = lyricWordColorProgress(currentPos, subWord);
+                  final letterActive =
+                      currentPos >= win.start && currentPos < win.end;
+                  final glow = letterActive ? t : 0.0;
+                  final letterColor = t <= 0.0
+                      ? unplayedColor
+                      : t >= 1.0
+                      ? playedColor
+                      : Color.lerp(unplayedColor, playedColor, t)!;
+                  return Text(
                     item.char,
                     style: style.copyWith(
                       color: letterColor,
@@ -8897,10 +8876,10 @@ class _KaraokeWordFrameState extends State<_KaraokeWordFrame> {
                         accent: accent,
                       ),
                     ),
-                  ),
-                );
-              }(),
-        ],
+                  );
+                }(),
+          ],
+        ),
       );
     }
 

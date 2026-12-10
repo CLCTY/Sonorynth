@@ -951,20 +951,99 @@ void main() {
         ),
       );
 
-      // Early in the word: 'H' is ahead of 'o' in color progress.
+      // Early in the word: 'H' is ahead of 'o' in color progress, and letters
+      // stay on the exact same baseline (no per-letter vertical Transform).
       expect(find.text('H'), findsOneWidget);
       expect(find.text('o'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Row),
+          matching: find.byType(Transform),
+        ),
+        findsNothing,
+      );
       final hColor = tester.widget<Text>(find.text('H')).style!.color!;
       final oColor = tester.widget<Text>(find.text('o')).style!.color!;
       expect(hColor, isNot(equals(oColor)));
 
-      // After the word & its tail settle, it collapses back to a single Text.
-      clock.value = const Duration(milliseconds: 2600);
+      // After the word finishes, it collapses back to a single Text.
+      clock.value = const Duration(milliseconds: 1900);
       await tester.pump();
       expect(find.text('Hello '), findsOneWidget);
       expect(tester.widget<Text>(find.text('Hello ')).style!.color, Colors.red);
 
       await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('QqMusicLyrics matching & query normalization', () {
+    test('cleanSearchQuery removes parenthetical subtitles cleanly', () {
+      expect(
+        QqMusicLyrics.cleanSearchQuery(
+          '世界が終るまでは… (直到世界尽头) (《灌篮高手》片尾曲) WANDS',
+        ),
+        '世界が終るまでは… WANDS',
+      );
+    });
+
+    test('pickBestCandidate matches script variants, reordered artists, and rejects live covers', () {
+      const target = Track(
+        id: '1',
+        title: 'Lemon',
+        artist: '米津玄师',
+        album: 'Lemon',
+        coverUrl: '',
+        duration: Duration(seconds: 256),
+      );
+      final candidates = [
+        const QqLyricCandidate(
+          Track(
+            id: 'qq:100',
+            title: 'Lemon (Live)',
+            artist: '米津玄师',
+            album: 'Live',
+            coverUrl: '',
+            duration: Duration(seconds: 256),
+          ),
+          100,
+        ),
+        const QqLyricCandidate(
+          Track(
+            id: 'qq:200',
+            title: 'Lemon',
+            artist: '米津玄師',
+            album: 'Lemon',
+            coverUrl: '',
+            duration: Duration(seconds: 255),
+          ),
+          200,
+        ),
+      ];
+      final picked = QqMusicLyrics.pickBestCandidate(target, candidates);
+      expect(picked?.songId, 200);
+
+      const duet = Track(
+        id: '2',
+        title: 'Duet Song',
+        artist: 'Alice / Bob',
+        album: '',
+        coverUrl: '',
+        duration: Duration(seconds: 210),
+      );
+      final duetPicked = QqMusicLyrics.pickBestCandidate(duet, const [
+        QqLyricCandidate(
+          Track(
+            id: 'qq:300',
+            title: 'Duet Song',
+            artist: 'Bob / Alice',
+            album: '',
+            coverUrl: '',
+            duration: Duration(seconds: 211),
+          ),
+          300,
+        ),
+      ]);
+      expect(duetPicked?.songId, 300);
     });
   });
 }
